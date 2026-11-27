@@ -1,0 +1,237 @@
+import type {
+  CommuteMode,
+  HouseholdPersona,
+  LanguageCode,
+  RoutineFocus,
+} from '../types/airQuality';
+
+export interface UiCopy {
+  brand: string;
+  navAirQuality: string;
+  navDailyPlan: string;
+  navIndoorCare: string;
+  navAskAssistant: string;
+  refreshLiveAqi: string;
+  refreshing: string;
+  presetsHeading: string;
+  languageLabel: string;
+  profileHeading: string;
+  citySearchLabel: string;
+  citySearchPlaceholder: string;
+  citySearching: string;
+  cityNoResults: string;
+  citySearchError: string;
+  cityClearSearch: string;
+  citySelectLabel: string;
+  useMyLocation: string;
+  locating: string;
+  personaLabel: string;
+  commuteLabel: string;
+  routineLabel: string;
+  purifierLabel: string;
+  purifierYes: string;
+  purifierNo: string;
+  generatePlanBtn: string;
+  generatingPlan: string;
+  naqiLabel: string;
+  dominantPollutant: string;
+  dataSourceLabel: string;
+  lastUpdatedLabel: string;
+  cachedLabel: string;
+  liveFeedLabel: string;
+  pollutantBreakdownTitle: string;
+  hourlyOutlookTitle: string;
+  routineSectionTitle: string;
+  routineSectionSubtitle: string;
+  indoorSectionTitle: string;
+  alternativesSectionTitle: string;
+  whyAndImpactLabel: string;
+  commuteShiftLabel: string;
+  tripChainingLabel: string;
+  bulletinSectionTitle: string;
+  copyBulletin: string;
+  copiedBulletin: string;
+  qaSectionTitle: string;
+  qaSectionSubtitle: string;
+  qaInputLabel: string;
+  qaInputPlaceholder: string;
+  qaSubmitBtn: string;
+  qaThinking: string;
+  qaEmptyPrompt: string;
+  retryBtn: string;
+  personas: Record<HouseholdPersona, string>;
+  commutes: Record<CommuteMode, string>;
+  routines: Record<RoutineFocus, string>;
+  quickQuestions: readonly string[];
+  footerNote: string;
+}
+
+const COPY_EN: UiCopy = {
+  brand: 'VayuMitra',
+  navAirQuality: 'Air Quality',
+  navDailyPlan: 'Daily Plan',
+  navIndoorCare: 'Indoor Care',
+  navAskAssistant: 'Ask Assistant',
+  refreshLiveAqi: 'Refresh Live AQI',
+  refreshing: 'Refreshing…',
+  presetsHeading: 'Sample Scenarios',
+  languageLabel: 'Language',
+  profileHeading: 'Household & Commute Profile',
+  citySearchLabel: 'Search any Indian city',
+  citySearchPlaceholder: 'Search Kochi, Delhi, Shimla…',
+  citySearching: 'Searching Indian cities…',
+  cityNoResults: 'No matching Indian cities found.',
+  citySearchError: 'Live city search is temporarily unavailable.',
+  cityClearSearch: 'Clear search',
+  citySelectLabel: 'Quick Select City',
+  useMyLocation: 'Use My Location',
+  locating: 'Locating…',
+  personaLabel: 'Household Persona',
+  commuteLabel: 'Primary Commute Mode',
+  routineLabel: 'Key Routine Window',
+  purifierLabel: 'Home Air Purifier',
+  purifierYes: 'Has Air Purifier',
+  purifierNo: 'No Air Purifier',
+  generatePlanBtn: 'Update Action Plan',
+  generatingPlan: 'Generating Plan…',
+  naqiLabel: 'Indian National AQI (NAQI)',
+  dominantPollutant: 'Dominant Pollutant',
+  dataSourceLabel: 'Source',
+  lastUpdatedLabel: 'Updated',
+  cachedLabel: '15-min cache',
+  liveFeedLabel: 'Live reading',
+  pollutantBreakdownTitle: 'Live Pollutant Readings & NAQI Sub-Indices',
+  hourlyOutlookTitle: 'Next 12-Hour NAQI Trajectory (IST)',
+  routineSectionTitle: 'Low-Emission Daily Routine Planner',
+  routineSectionSubtitle:
+    'Safe vs. high-risk outdoor windows, commute shifts, and trip-chaining actions tailored to your city and household.',
+  indoorSectionTitle: 'Indoor Air Quality (IAQ) Action Hacks',
+  alternativesSectionTitle: 'Sustainable Alternatives & Emission Impact',
+  whyAndImpactLabel: 'Why & Direct Impact',
+  commuteShiftLabel: 'Commute Shift',
+  tripChainingLabel: 'Trip-Chaining Tip',
+  bulletinSectionTitle: 'Community / RWA Smog Bulletin',
+  copyBulletin: 'Copy Bulletin',
+  copiedBulletin: 'Copied to Clipboard',
+  qaSectionTitle: 'Context-Aware Air Quality Q&A',
+  qaSectionSubtitle:
+    'Ask practical questions grounded in your city’s live pollutant readings and household profile.',
+  qaInputLabel: 'Ask a question about today’s air quality',
+  qaInputPlaceholder: 'e.g. Can my kids play cricket outside at 5 PM today?',
+  qaSubmitBtn: 'Ask VayuMitra',
+  qaThinking: 'Checking live AQI context…',
+  qaEmptyPrompt: 'Pick a quick question or type your own below.',
+  retryBtn: 'Try Again',
+  personas: {
+    parents_young_children: 'Parents with Young Children',
+    senior_citizens: 'Senior Citizens (60+)',
+    working_commuter: 'Working Professional Commuter',
+    student_athlete: 'Student / Outdoor Athlete',
+    rwa_coordinator: 'Community / RWA Coordinator',
+  },
+  commutes: {
+    car: 'Car',
+    two_wheeler: 'Two-Wheeler',
+    metro_transit: 'Metro / Transit',
+    walk_cycle: 'Walk / Cycle',
+  },
+  routines: {
+    morning: 'Morning',
+    afternoon: 'Afternoon',
+    evening: 'Evening',
+  },
+  quickQuestions: [
+    'Can my kids play cricket outside at 5 PM today?',
+    'When is the safest 30-minute window to open windows for ventilation?',
+    'Should I wear an N95 mask for a 20-minute commute right now?',
+  ],
+  footerNote:
+    'VayuMitra calculates official CPCB Indian NAQI sub-indices strictly from live Open-Meteo / OpenAQ sensor feeds. Always follow local medical advice for respiratory emergencies.',
+};
+
+const COPY_HI: UiCopy = {
+  brand: 'वायुमित्र',
+  navAirQuality: 'वायु गुणवत्ता',
+  navDailyPlan: 'दैनिक योजना',
+  navIndoorCare: 'घर की हवा',
+  navAskAssistant: 'प्रश्न पूछें',
+  refreshLiveAqi: 'लाइव AQI रीफ्रेश करें',
+  refreshing: 'रीफ्रेश हो रहा है…',
+  presetsHeading: 'त्वरित परिदृश्य',
+  languageLabel: 'भाषा',
+  profileHeading: 'परिवार और यात्रा विवरण',
+  citySearchLabel: 'कोई भी भारतीय शहर खोजें',
+  citySearchPlaceholder: 'कोच्चि, दिल्ली, शिमला खोजें…',
+  citySearching: 'भारतीय शहर खोज रहे हैं…',
+  cityNoResults: 'कोई मिलता-जुलता भारतीय शहर नहीं मिला।',
+  citySearchError: 'लाइव शहर खोज अभी उपलब्ध नहीं है।',
+  cityClearSearch: 'खोज साफ़ करें',
+  citySelectLabel: 'त्वरित शहर चयन',
+  useMyLocation: 'मेरा स्थान उपयोग करें',
+  locating: 'स्थान खोज रहे हैं…',
+  personaLabel: 'पारिवारिक श्रेणी',
+  commuteLabel: 'मुख्य यात्रा माध्यम',
+  routineLabel: 'प्रमुख समय खंड',
+  purifierLabel: 'घर में एयर प्यूरीफायर',
+  purifierYes: 'एयर प्यूरीफायर है',
+  purifierNo: 'एयर प्यूरीफायर नहीं है',
+  generatePlanBtn: 'कार्य योजना अपडेट करें',
+  generatingPlan: 'योजना तैयार हो रही है…',
+  naqiLabel: 'भारतीय राष्ट्रीय AQI (NAQI)',
+  dominantPollutant: 'प्रमुख प्रदूषक',
+  dataSourceLabel: 'स्रोत',
+  lastUpdatedLabel: 'अपडेट',
+  cachedLabel: '15-मिनट कैश',
+  liveFeedLabel: 'लाइव रीडिंग',
+  pollutantBreakdownTitle: 'लाइव प्रदूषक स्तर और NAQI सब-इंडेक्स',
+  hourlyOutlookTitle: 'अगले 12 घंटे का NAQI रुझान (IST)',
+  routineSectionTitle: 'कम-उत्सर्जन दैनिक दिनचर्या योजना',
+  routineSectionSubtitle:
+    'आपके शहर और परिवार के लिए सुरक्षित बाहरी समय, स्मार्ट यात्रा बदलाव और ट्रिप-चेनिंग सुझाव।',
+  indoorSectionTitle: 'घर के अंदर स्वच्छ हवा (IAQ) के उपाय',
+  alternativesSectionTitle: 'टिकाऊ विकल्प और सीधा प्रभाव',
+  whyAndImpactLabel: 'क्यों ज़रूरी है और सीधा प्रभाव',
+  commuteShiftLabel: 'यात्रा बदलाव',
+  tripChainingLabel: 'ट्रिप-चेनिंग सुझाव',
+  bulletinSectionTitle: 'सामुदायिक / RWA स्मॉग बुलेटिन',
+  copyBulletin: 'बुलेटिन कॉपी करें',
+  copiedBulletin: 'क्लिपबोर्ड पर कॉपी हो गया',
+  qaSectionTitle: 'लाइव AQI आधारित प्रश्नोत्तर सहायक',
+  qaSectionSubtitle:
+    'अपने शहर के ताज़ा प्रदूषक स्तर और परिवार की ज़रूरत के आधार पर व्यावहारिक सवाल पूछें।',
+  qaInputLabel: 'आज की वायु गुणवत्ता के बारे में प्रश्न पूछें',
+  qaInputPlaceholder: 'जैसे: क्या मेरे बच्चे आज शाम 5 बजे बाहर क्रिकेट खेल सकते हैं?',
+  qaSubmitBtn: 'वायुमित्र से पूछें',
+  qaThinking: 'लाइव AQI जांच रहे हैं…',
+  qaEmptyPrompt: 'नीचे दिए सुझाव चुनें या अपना प्रश्न लिखें।',
+  retryBtn: 'पुनः प्रयास करें',
+  personas: {
+    parents_young_children: 'छोटे बच्चों के माता-पिता',
+    senior_citizens: 'वरिष्ठ नागरिक (60+)',
+    working_commuter: 'कामकाजी यात्री',
+    student_athlete: 'छात्र / बाहरी खिलाड़ी',
+    rwa_coordinator: 'सामुदायिक / RWA समन्वयक',
+  },
+  commutes: {
+    car: 'कार',
+    two_wheeler: 'दोपहिया वाहन',
+    metro_transit: 'मेट्रो / सार्वजनिक परिवहन',
+    walk_cycle: 'पैदल / साइकिल',
+  },
+  routines: {
+    morning: 'सुबह',
+    afternoon: 'दोपहर',
+    evening: 'शाम',
+  },
+  quickQuestions: [
+    'क्या मेरे बच्चे आज शाम 5 बजे बाहर क्रिकेट खेल सकते हैं?',
+    'घर में वेंटिलेशन के लिए खिड़कियां खोलने का सबसे सुरक्षित समय क्या है?',
+    'क्या अभी 20 मिनट की यात्रा के लिए N95 मास्क पहनना ज़रूरी है?',
+  ],
+  footerNote:
+    'वायुमित्र आधिकारिक CPCB भारतीय NAQI की गणना सीधे लाइव Open-Meteo / OpenAQ सेंसर डेटा से करता है। श्वसन आपातकाल में चिकित्सकीय सलाह लें।',
+};
+
+export function getUiCopy(language: LanguageCode): UiCopy {
+  return language === 'hi' ? COPY_HI : COPY_EN;
+}

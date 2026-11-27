@@ -1,0 +1,6 @@
+{
+  "name": "VayuMitra — Urban Air Quality Assistant",
+  "description": "Real-time Indian air quality telemetry (NAQI) paired with Gemini-powered daily routine planning, indoor air care, and community smog bulletins for Indian families.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
