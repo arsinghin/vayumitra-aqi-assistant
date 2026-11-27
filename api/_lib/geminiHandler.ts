@@ -6,7 +6,10 @@ const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 const NVIDIA_NIM_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_NVIDIA_NIM_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
-const FALLBACK_TIMEOUT_MS = 28_000;
+const SECONDARY_NVIDIA_NIM_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+const OPENROUTER_TIMEOUT_MS = 28_000;
+const NVIDIA_NIM_PRIMARY_TIMEOUT_MS = 32_000;
+const NVIDIA_NIM_SECONDARY_TIMEOUT_MS = 20_000;
 
 export interface HandlerResult {
   status: number;
@@ -610,6 +613,11 @@ interface OpenAiChatResponse {
   choices?: Array<{
     message?: {
       content?: string | Array<{ type?: string; text?: string }> | null;
+      reasoning_content?: string | null;
+    };
+    delta?: {
+      content?: string | Array<{ type?: string; text?: string }> | null;
+      reasoning_content?: string | null;
     };
   }>;
   error?: {
@@ -618,20 +626,130 @@ interface OpenAiChatResponse {
   };
 }
 
-function readOpenAiMessageContent(payload: OpenAiChatResponse): string {
-  const rawContent = payload.choices?.[0]?.message?.content;
+function extractTextFromContentField(
+  rawContent: string | Array<{ type?: string; text?: string }> | null | undefined,
+): string {
   if (typeof rawContent === 'string') {
     return rawContent;
   }
   if (Array.isArray(rawContent)) {
     return rawContent
       .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-      .join('\n');
+      .join('');
   }
   return '';
 }
 
-async function callOpenAiCompatibleProvider(params: {
+function readOpenAiMessageContent(payload: OpenAiChatResponse): string {
+  const choice = payload.choices?.[0];
+  const fromMessage = extractTextFromContentField(choice?.message?.content);
+  if (fromMessage) {
+    return fromMessage;
+  }
+  return extractTextFromContentField(choice?.delta?.content);
+}
+
+function parseSseDataLine(
+  line: string,
+  providerLabel: string,
+): string {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) {
+    return '';
+  }
+  const dataPayload = trimmed.slice(5).trim();
+  if (!dataPayload || dataPayload === '[DONE]') {
+    return '';
+  }
+
+  let chunk: OpenAiChatResponse;
+  try {
+    chunk = JSON.parse(dataPayload) as OpenAiChatResponse;
+  } catch (parseErr: unknown) {
+    if (parseErr instanceof SyntaxError) {
+      return '';
+    }
+    throw parseErr;
+  }
+
+  if (chunk.error?.message) {
+    throw new Error(
+      `502 ${providerLabel} stream error: ${sanitizeServerText(chunk.error.message, 180)}`,
+    );
+  }
+
+  const choice = chunk.choices?.[0];
+  const deltaText = extractTextFromContentField(choice?.delta?.content);
+  if (deltaText) {
+    return deltaText;
+  }
+  return extractTextFromContentField(choice?.message?.content);
+}
+
+/**
+ * Parses an OpenAI-compatible Server-Sent Events (SSE) payload into final assistant text,
+ * strictly collecting answer content tokens while ignoring reasoning_content traces.
+ */
+export function parseOpenAiSseText(
+  rawSse: string,
+  providerLabel = 'AI provider',
+): string {
+  const assembled: string[] = [];
+  for (const line of rawSse.split(/\r?\n/)) {
+    const piece = parseSseDataLine(line, providerLabel);
+    if (piece) {
+      assembled.push(piece);
+    }
+  }
+  return assembled.join('');
+}
+
+async function readOpenAiSseStream(
+  response: Response,
+  providerLabel: string,
+): Promise<string> {
+  if (!response.body) {
+    const text = await response.text();
+    return parseOpenAiSseText(text, providerLabel);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  const assembled: string[] = [];
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const piece = parseSseDataLine(line, providerLabel);
+        if (piece) {
+          assembled.push(piece);
+        }
+      }
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim().length > 0) {
+      const piece = parseSseDataLine(buffer, providerLabel);
+      if (piece) {
+        assembled.push(piece);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return assembled.join('');
+}
+
+async function executeOpenAiCompatibleRequest(params: {
   providerLabel: string;
   endpoint: string;
   apiKey: string;
@@ -639,10 +757,12 @@ async function callOpenAiCompatibleProvider(params: {
   systemInstruction: string;
   userPrompt: string;
   expectJson: boolean;
+  stream: boolean;
+  timeoutMs: number;
   extraHeaders?: Record<string, string>;
   extraBody?: Record<string, unknown>;
   fetchImpl: typeof fetch;
-}): Promise<string> {
+}): Promise<{ status: number; ok: boolean; content?: string; errorMessage?: string }> {
   const {
     providerLabel,
     endpoint,
@@ -651,6 +771,8 @@ async function callOpenAiCompatibleProvider(params: {
     systemInstruction,
     userPrompt,
     expectJson,
+    stream,
+    timeoutMs,
     extraHeaders,
     extraBody,
     fetchImpl,
@@ -667,21 +789,21 @@ async function callOpenAiCompatibleProvider(params: {
       { role: 'user', content: userPrompt },
     ],
     temperature: expectJson ? 0.2 : 0.4,
-    max_tokens: expectJson ? 2400 : 600,
-    stream: false,
+    max_tokens: expectJson ? 1800 : 500,
+    stream,
     ...(extraBody ?? {}),
   };
 
   const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
-      Accept: 'application/json',
+      Accept: stream ? 'text/event-stream, application/json' : 'application/json',
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
       ...(extraHeaders ?? {}),
     },
     body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(FALLBACK_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!response.ok) {
@@ -701,18 +823,118 @@ async function callOpenAiCompatibleProvider(params: {
         detail = ` ${sanitizeServerText(rawErrorText, 160)}`;
       }
     }
-    throw new Error(`${providerLabel} returned HTTP ${response.status}.${detail}`);
+    return {
+      status: response.status,
+      ok: false,
+      errorMessage: `${providerLabel} returned HTTP ${response.status}.${detail}`,
+    };
   }
 
-  const payload = (await response.json()) as OpenAiChatResponse;
-  const content = readOpenAiMessageContent(payload);
-  const cleaned = stripReasoningAndFences(content);
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  let content = '';
+
+  if (contentType.includes('text/event-stream')) {
+    content = await readOpenAiSseStream(response, providerLabel);
+  } else {
+    const rawText = await response.text();
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('data:') || trimmed.includes('\ndata:')) {
+      content = parseOpenAiSseText(rawText, providerLabel);
+    } else if (trimmed.length > 0) {
+      let payload: OpenAiChatResponse;
+      try {
+        payload = JSON.parse(trimmed) as OpenAiChatResponse;
+      } catch {
+        throw new Error(`502 ${providerLabel} returned a non-JSON response.`);
+      }
+      if (payload.error?.message) {
+        throw new Error(
+          `502 ${providerLabel} error: ${sanitizeServerText(payload.error.message, 180)}`,
+        );
+      }
+      content = readOpenAiMessageContent(payload);
+    }
+  }
+
+  return { status: response.status, ok: true, content };
+}
+
+async function callOpenAiCompatibleProvider(params: {
+  providerLabel: string;
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  systemInstruction: string;
+  userPrompt: string;
+  expectJson: boolean;
+  stream?: boolean;
+  timeoutMs: number;
+  extraHeaders?: Record<string, string>;
+  extraBody?: Record<string, unknown>;
+  fetchImpl: typeof fetch;
+}): Promise<string> {
+  const {
+    providerLabel,
+    expectJson,
+    stream = false,
+    extraBody,
+  } = params;
+
+  let result = await executeOpenAiCompatibleRequest({
+    ...params,
+    stream,
+    extraBody,
+  });
+
+  // If the upstream rejects optional provider-specific body kwargs (400/422), retry once cleanly without them
+  if (
+    !result.ok &&
+    extraBody &&
+    Object.keys(extraBody).length > 0 &&
+    (result.status === 400 || result.status === 422)
+  ) {
+    result = await executeOpenAiCompatibleRequest({
+      ...params,
+      stream,
+      extraBody: undefined,
+    });
+  }
+
+  if (!result.ok) {
+    throw new Error(
+      result.errorMessage ?? `${providerLabel} returned HTTP ${result.status}.`,
+    );
+  }
+
+  const cleaned = stripReasoningAndFences(result.content ?? '');
 
   if (!cleaned) {
     throw new Error(`502 ${providerLabel} returned an empty response.`);
   }
 
   return expectJson ? extractValidatedGuidanceJson(cleaned) : cleaned;
+}
+
+function isNimSecondaryModelFailoverEligible(err: unknown): boolean {
+  const raw = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  const lower = raw.toLowerCase();
+
+  // Do not waste latency retrying a different model on the same invalid API key
+  if (
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('unauthorized') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied')
+  ) {
+    return false;
+  }
+
+  return (
+    isFallbackEligibleError(err) ||
+    lower.includes('404') ||
+    lower.includes('not_found')
+  );
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
@@ -849,6 +1071,8 @@ async function executeWithFallbackChain(params: {
         systemInstruction,
         userPrompt: prompt,
         expectJson,
+        stream: false,
+        timeoutMs: OPENROUTER_TIMEOUT_MS,
         extraHeaders: {
           'HTTP-Referer': referer,
           'X-Title': 'VayuMitra',
@@ -866,24 +1090,56 @@ async function executeWithFallbackChain(params: {
     }
   }
 
-  // Tier 3: NVIDIA NIM — NVIDIA Nemotron 3 Ultra (fast non-thinking mode)
+  // Tier 3: NVIDIA NIM — Primary Nemotron 3 Ultra (SSE streaming, non-thinking)
+  // with automatic same-key fast failover to Nemotron 3.5 Lightning on timeout/5xx/429
   if (nvidiaNimKey) {
     attemptedProviders += 1;
-    const nvidiaNimModel =
-      env.NVIDIA_NIM_MODEL?.trim() || DEFAULT_NVIDIA_NIM_MODEL;
-    return await callOpenAiCompatibleProvider({
-      providerLabel: 'NVIDIA NIM Nemotron',
-      endpoint: NVIDIA_NIM_API_URL,
-      apiKey: nvidiaNimKey,
-      model: nvidiaNimModel,
-      systemInstruction,
-      userPrompt: prompt,
-      expectJson,
-      extraBody: {
-        chat_template_kwargs: { enable_thinking: false },
-      },
-      fetchImpl,
-    });
+    const customNimModel = env.NVIDIA_NIM_MODEL?.trim();
+    const primaryNimModel = customNimModel || DEFAULT_NVIDIA_NIM_MODEL;
+
+    try {
+      return await callOpenAiCompatibleProvider({
+        providerLabel: 'NVIDIA NIM Nemotron',
+        endpoint: NVIDIA_NIM_API_URL,
+        apiKey: nvidiaNimKey,
+        model: primaryNimModel,
+        systemInstruction,
+        userPrompt: prompt,
+        expectJson,
+        stream: true,
+        timeoutMs: NVIDIA_NIM_PRIMARY_TIMEOUT_MS,
+        extraBody: {
+          chat_template_kwargs: { enable_thinking: false },
+        },
+        fetchImpl,
+      });
+    } catch (err) {
+      lastError = err;
+      const canUseFastNimModel =
+        !customNimModel &&
+        primaryNimModel !== SECONDARY_NVIDIA_NIM_MODEL &&
+        isNimSecondaryModelFailoverEligible(err);
+
+      if (!canUseFastNimModel) {
+        throw err;
+      }
+
+      return await callOpenAiCompatibleProvider({
+        providerLabel: 'NVIDIA NIM Nemotron Lightning',
+        endpoint: NVIDIA_NIM_API_URL,
+        apiKey: nvidiaNimKey,
+        model: SECONDARY_NVIDIA_NIM_MODEL,
+        systemInstruction,
+        userPrompt: prompt,
+        expectJson,
+        stream: true,
+        timeoutMs: NVIDIA_NIM_SECONDARY_TIMEOUT_MS,
+        extraBody: {
+          chat_template_kwargs: { enable_thinking: false },
+        },
+        fetchImpl,
+      });
+    }
   }
 
   if (attemptedProviders === 0) {
@@ -896,14 +1152,17 @@ async function executeWithFallbackChain(params: {
 }
 
 function formatAiErrorMessage(err: unknown): { status: number; message: string } {
-  const raw = err instanceof Error ? err.message : 'Unexpected AI service error.';
-  if (raw.startsWith(NO_AI_PROVIDER_ERROR_PREFIX)) {
+  const raw = err instanceof Error ? `${err.name}: ${err.message}` : 'Unexpected AI service error.';
+  const msg = err instanceof Error ? err.message : raw;
+  const lower = raw.toLowerCase();
+
+  if (msg.startsWith(NO_AI_PROVIDER_ERROR_PREFIX)) {
     return {
       status: 503,
-      message: raw.slice(NO_AI_PROVIDER_ERROR_PREFIX.length).trim(),
+      message: msg.slice(NO_AI_PROVIDER_ERROR_PREFIX.length).trim(),
     };
   }
-  if (raw.includes('GEMINI_API_KEY is not configured')) {
+  if (msg.includes('GEMINI_API_KEY is not configured')) {
     return {
       status: 503,
       message:
@@ -911,10 +1170,11 @@ function formatAiErrorMessage(err: unknown): { status: number; message: string }
     };
   }
   if (
-    raw.includes('API_KEY_INVALID') ||
-    raw.includes('PERMISSION_DENIED') ||
-    raw.includes('401') ||
-    raw.includes('403')
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthorized') ||
+    lower.includes('401') ||
+    lower.includes('403')
   ) {
     return {
       status: 403,
@@ -923,9 +1183,10 @@ function formatAiErrorMessage(err: unknown): { status: number; message: string }
     };
   }
   if (
-    raw.includes('RESOURCE_EXHAUSTED') ||
-    raw.includes('429') ||
-    raw.toLowerCase().includes('quota')
+    lower.includes('resource_exhausted') ||
+    lower.includes('429') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit')
   ) {
     return {
       status: 429,
@@ -933,10 +1194,29 @@ function formatAiErrorMessage(err: unknown): { status: number; message: string }
         'AI guidance quota reached temporarily across configured providers. Please wait a moment and try again.',
     };
   }
-  if (raw.includes('NOT_FOUND') || raw.includes('404')) {
+  if (
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('aborterror') ||
+    lower.includes('504')
+  ) {
+    return {
+      status: 504,
+      message:
+        'AI provider timed out while generating guidance. Please try again in a moment.',
+    };
+  }
+  if (lower.includes('not_found') || lower.includes('404')) {
     return {
       status: 404,
       message: 'Configured AI model is unavailable for this API key.',
+    };
+  }
+  if (lower.includes('http 400') || lower.includes('http 422')) {
+    return {
+      status: 502,
+      message:
+        'Configured AI provider rejected the request parameters. Verify your model configuration and try again.',
     };
   }
   return {

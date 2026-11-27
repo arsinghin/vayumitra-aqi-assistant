@@ -13,6 +13,7 @@ import {
   buildServerGuidancePrompt,
   handleAskRequest,
   handleRecommendationsRequest,
+  parseOpenAiSseText,
   stripReasoningAndFences,
   validateStructuredAiContext,
 } from '../../api/_lib/geminiHandler';
@@ -667,5 +668,164 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     expect(errMsg).toContain('GEMINI_API_KEY');
     expect(errMsg).toContain('OPENROUTER_API_KEY');
     expect(errMsg).toContain('NVIDIA_NIM_API_KEY');
+  });
+
+  it('assembles NVIDIA NIM SSE streams server-side and ignores delta.reasoning_content', async () => {
+    const half = Math.floor(VALID_GUIDANCE_JSON.length / 2);
+    const part1 = VALID_GUIDANCE_JSON.slice(0, half);
+    const part2 = VALID_GUIDANCE_JSON.slice(half);
+
+    const ssePayload = [
+      `: keep-alive`,
+      `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: 'Internal chain of thought...' } }] })}`,
+      `data: ${JSON.stringify({ choices: [{ delta: { content: part1 } }] })}`,
+      `data: ${JSON.stringify({ choices: [{ delta: { content: part2 } }] })}`,
+      `data: [DONE]`,
+      '',
+    ].join('\n');
+
+    expect(parseOpenAiSseText(ssePayload, 'NVIDIA NIM')).toBe(VALID_GUIDANCE_JSON);
+
+    let sentStreamFlag: unknown;
+    const sseFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      sentStreamFlag = body.stream;
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(ssePayload.slice(0, 90)));
+          controller.enqueue(encoder.encode(ssePayload.slice(90)));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const result = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-sse-key' },
+        fetchImpl: sseFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(sentStreamFlag).toBe(true);
+    expect(result.status).toBe(200);
+    expect(String(result.body.rawJson)).toContain('Delhi air is Very Poor');
+    expect(String(result.body.rawJson)).not.toContain('Internal chain of thought');
+  });
+
+  it('retries NVIDIA NIM once without chat_template_kwargs on HTTP 400/422 parameter rejection', async () => {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      capturedBodies.push(body);
+      if (capturedBodies.length === 1) {
+        return new Response(
+          JSON.stringify({ error: { message: 'Extra inputs are not permitted: chat_template_kwargs' } }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: VALID_GUIDANCE_JSON } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const result = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-422-key' },
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(capturedBodies).toHaveLength(2);
+    expect(capturedBodies[0].chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect('chat_template_kwargs' in capturedBodies[1]).toBe(false);
+  });
+
+  it('fails over on the same NVIDIA_NIM_API_KEY from 550B Ultra to 30B Lightning on timeout and returns 504 if both time out', async () => {
+    const calledModels: string[] = [];
+    const failoverFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+      calledModels.push(body.model ?? '');
+      if (calledModels.length === 1) {
+        const timeoutErr = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        throw timeoutErr;
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: VALID_GUIDANCE_JSON } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const recovered = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-failover-key' },
+        fetchImpl: failoverFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(recovered.status).toBe(200);
+    expect(calledModels).toEqual([
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+    ]);
+
+    // If both models time out, return a clear 504 timeout response
+    const alwaysTimeoutFetch = vi.fn(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+
+    const timedOut = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-timeout-key' },
+        fetchImpl: alwaysTimeoutFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(timedOut.status).toBe(504);
+    expect(String(timedOut.body.error)).toMatch(/timed out/i);
+
+    // Do NOT waste a secondary model call on 401 unauthorized key
+    const authFailFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { message: '401 Unauthorized' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const authFail = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-bad-key' },
+        fetchImpl: authFailFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(authFail.status).toBe(403);
+    expect(authFailFetch).toHaveBeenCalledTimes(1);
   });
 });

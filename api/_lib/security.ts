@@ -173,7 +173,7 @@ export function validateJsonPayload(
   try {
     const serialized =
       typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
-    if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
+    if (new TextEncoder().encode(serialized).byteLength > maxBytes) {
       return {
         allowed: false,
         status: 413,
