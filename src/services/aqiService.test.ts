@@ -9,6 +9,7 @@ import {
   validateCoordinates,
 } from '../../api/_lib/airQualityHandler';
 import { formatIstTimestamp } from '../utils/formatters';
+import { ServiceError } from '../utils/safeFetchJson';
 import { INDIAN_CITIES } from '../data/indianCities';
 
 const DELHI = INDIAN_CITIES[0];
@@ -167,5 +168,29 @@ describe('aqiService (client proxy + server Open-Meteo/OpenAQ aggregator)', () =
     const normalized = normalizeIstIsoString('2026-11-24T08:30');
     expect(normalized).toBe('2026-11-24T08:30:00+05:30');
     expect(formatIstTimestamp(normalized)).toMatch(/08:30 AM IST/i);
+  });
+
+  it('throws a typed ServiceError without fabricating AQI data when /api/air-quality returns HTTP 500', async () => {
+    const failingFetch = vi.fn(async () =>
+      mockJsonResponse({ error: 'Upstream telemetry failure' }, 500),
+    );
+
+    let caught: unknown;
+    try {
+      await fetchLiveAirQuality(DELHI, {
+        fetchImpl: failingFetch as unknown as typeof fetch,
+        forceRefresh: true,
+      });
+    } catch (err: unknown) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ServiceError);
+    if (caught instanceof ServiceError) {
+      expect(caught.code).toBe('HTTP_ERROR');
+      expect(caught.status).toBe(500);
+      expect(caught.retryable).toBe(true);
+      expect(caught.message).toMatch(/Upstream telemetry failure/i);
+    }
   });
 });

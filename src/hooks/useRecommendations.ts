@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AirQualityData,
   AirQualityGuidance,
@@ -10,6 +10,9 @@ import {
   generateAirQualityGuidance,
   getCachedRecommendation,
 } from '../services/geminiService';
+import { buildRecommendationCacheKey } from '../utils/formatters';
+
+const MIN_FOLLOWUP_LENGTH = 3;
 
 export interface UseRecommendationsResult {
   guidance: AirQualityGuidance | null;
@@ -24,9 +27,9 @@ export interface UseRecommendationsResult {
 }
 
 /**
- * Custom hook orchestrating Gemini-powered actionable guidance and follow-up Q&A.
- * Automatically deduplicates identical requests via the service cache and cancels
- * stale in-flight requests using AbortController.
+ * Custom hook orchestrating actionable guidance and follow-up Q&A.
+ * Triggers strictly on the deterministic 10-point AQI bucket + profile key,
+ * skips all-null sensor outages, and cancels stale requests via AbortController.
  */
 export function useRecommendations(
   aqiData: AirQualityData | null,
@@ -43,10 +46,36 @@ export function useRecommendations(
 
   const forceNextRef = useRef<boolean>(false);
   const askControllerRef = useRef<AbortController | null>(null);
+  const latestAqiRef = useRef<AirQualityData | null>(aqiData);
+  const latestProfileRef = useRef<UserProfile>(profile);
+
+  latestAqiRef.current = aqiData;
+  latestProfileRef.current = profile;
 
   const cityId = aqiData?.city.id ?? '';
-  const aqiCategory = aqiData?.naqi.category ?? '';
-  const aqiScore = aqiData?.naqi.aqi ?? -1;
+  const hasValidReading = aqiData?.naqi.hasValidReading ?? false;
+
+  const recommendationKey = useMemo(() => {
+    if (!aqiData || !aqiData.naqi.hasValidReading) {
+      return '';
+    }
+    return buildRecommendationCacheKey(
+      aqiData.city.id,
+      aqiData.naqi.category,
+      profile,
+      aqiData.naqi.aqi,
+    );
+  }, [
+    aqiData?.city.id,
+    aqiData?.naqi.category,
+    aqiData?.naqi.aqi,
+    aqiData?.naqi.hasValidReading,
+    profile.persona,
+    profile.commuteMode,
+    profile.routineFocus,
+    profile.hasAirPurifier,
+    profile.language,
+  ]);
 
   useEffect(() => {
     if (askControllerRef.current) {
@@ -59,7 +88,15 @@ export function useRecommendations(
   }, [cityId]);
 
   useEffect(() => {
-    if (!aqiData) {
+    const currentAqi = latestAqiRef.current;
+    const currentProfile = latestProfileRef.current;
+
+    if (!recommendationKey || !currentAqi || !hasValidReading) {
+      if (currentAqi && !hasValidReading) {
+        setGuidance(null);
+        setError(null);
+        setLoading(false);
+      }
       return;
     }
 
@@ -67,7 +104,7 @@ export function useRecommendations(
     forceNextRef.current = false;
 
     if (!shouldForce) {
-      const cached = getCachedRecommendation(aqiData, profile);
+      const cached = getCachedRecommendation(currentAqi, currentProfile);
       if (cached) {
         setGuidance(cached);
         setError(null);
@@ -80,7 +117,7 @@ export function useRecommendations(
     setLoading(true);
     setError(null);
 
-    generateAirQualityGuidance(aqiData, profile, {
+    generateAirQualityGuidance(currentAqi, currentProfile, {
       signal: controller.signal,
       forceRefresh: shouldForce,
     })
@@ -105,81 +142,72 @@ export function useRecommendations(
     return () => {
       controller.abort();
     };
-  }, [
-    cityId,
-    aqiCategory,
-    aqiScore,
-    profile.persona,
-    profile.commuteMode,
-    profile.routineFocus,
-    profile.hasAirPurifier,
-    profile.language,
-    requestVersion,
-    aqiData,
-  ]);
+  }, [recommendationKey, hasValidReading, requestVersion]);
 
   const regenerate = useCallback(() => {
     forceNextRef.current = true;
     setRequestVersion((v) => v + 1);
   }, []);
 
-  const askQuestion = useCallback(
-    async (rawQuestion: string) => {
-      if (!aqiData) {
-        return;
-      }
-      const trimmed = rawQuestion.trim();
-      if (trimmed.length < 3) {
-        setAskError('Please enter at least 3 characters for your question.');
-        return;
-      }
+  const askQuestion = useCallback(async (rawQuestion: string): Promise<void> => {
+    const currentAqi = latestAqiRef.current;
+    const currentProfile = latestProfileRef.current;
+    if (!currentAqi || !currentAqi.naqi.hasValidReading) {
+      return;
+    }
 
-      if (askControllerRef.current) {
-        askControllerRef.current.abort();
-      }
-      const controller = new AbortController();
-      askControllerRef.current = controller;
+    const trimmed = rawQuestion.trim();
+    if (trimmed.length < MIN_FOLLOWUP_LENGTH) {
+      setAskError(
+        `Please enter at least ${MIN_FOLLOWUP_LENGTH} characters for your question.`,
+      );
+      return;
+    }
 
-      const userMsg: FollowUpMessage = {
-        id: `u-${Date.now()}`,
-        role: 'user',
-        text: trimmed,
-        timestampIso: new Date().toISOString(),
-      };
+    if (askControllerRef.current) {
+      askControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    askControllerRef.current = controller;
 
-      setMessages((prev) => [...prev, userMsg]);
-      setAsking(true);
-      setAskError(null);
+    const userMsg: FollowUpMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: trimmed,
+      timestampIso: new Date().toISOString(),
+    };
 
-      try {
-        const answer = await askAirQualityFollowUp(aqiData, profile, trimmed, {
-          signal: controller.signal,
-        });
+    setMessages((prev) => [...prev, userMsg]);
+    setAsking(true);
+    setAskError(null);
 
-        if (!controller.signal.aborted) {
-          const assistantMsg: FollowUpMessage = {
-            id: `a-${Date.now()}`,
-            role: 'assistant',
-            text: answer,
-            timestampIso: new Date().toISOString(),
-          };
-          setMessages((prev) => [...prev, assistantMsg]);
-          setAsking(false);
-        }
-      } catch (err: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Unable to answer your question right now.';
-        setAskError(message);
+    try {
+      const answer = await askAirQualityFollowUp(currentAqi, currentProfile, trimmed, {
+        signal: controller.signal,
+      });
+
+      if (!controller.signal.aborted) {
+        const assistantMsg: FollowUpMessage = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: answer,
+          timestampIso: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, assistantMsg]);
         setAsking(false);
       }
-    },
-    [aqiData, profile],
-  );
+    } catch (err: unknown) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to answer your question right now.';
+      setAskError(message);
+      setAsking(false);
+    }
+  }, []);
 
   const clearConversation = useCallback(() => {
     setMessages([]);

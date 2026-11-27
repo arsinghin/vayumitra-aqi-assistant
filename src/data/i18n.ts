@@ -39,6 +39,8 @@ export interface UiCopy {
   lastUpdatedLabel: string;
   cachedLabel: string;
   liveFeedLabel: string;
+  sensorUnavailableLabel: string;
+  sensorUnavailableNote: string;
   pollutantBreakdownTitle: string;
   hourlyOutlookTitle: string;
   routineSectionTitle: string;
@@ -100,6 +102,9 @@ const COPY_EN: UiCopy = {
   lastUpdatedLabel: 'Updated',
   cachedLabel: '15-min cache',
   liveFeedLabel: 'Live reading',
+  sensorUnavailableLabel: 'Sensor Unavailable',
+  sensorUnavailableNote:
+    'All five pollutant sensors are currently offline for this location. Try refreshing shortly or choose a nearby city.',
   pollutantBreakdownTitle: 'Live Pollutant Readings & NAQI Sub-Indices',
   hourlyOutlookTitle: 'Next 12-Hour NAQI Trajectory (IST)',
   routineSectionTitle: 'Low-Emission Daily Routine Planner',
@@ -183,6 +188,9 @@ const COPY_HI: UiCopy = {
   lastUpdatedLabel: 'अपडेट',
   cachedLabel: '15-मिनट कैश',
   liveFeedLabel: 'लाइव रीडिंग',
+  sensorUnavailableLabel: 'सेंसर उपलब्ध नहीं',
+  sensorUnavailableNote:
+    'इस स्थान के सभी पाँच प्रदूषक सेंसर फिलहाल ऑफ़लाइन हैं। कृपया थोड़ी देर बाद पुनः प्रयास करें या नजदीकी शहर चुनें।',
   pollutantBreakdownTitle: 'लाइव प्रदूषक स्तर और NAQI सब-इंडेक्स',
   hourlyOutlookTitle: 'अगले 12 घंटे का NAQI रुझान (IST)',
   routineSectionTitle: 'कम-उत्सर्जन दैनिक दिनचर्या योजना',

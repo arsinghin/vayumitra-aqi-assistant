@@ -22,12 +22,17 @@ describe('CPCB Indian NAQI Calculator', () => {
   });
 
   it('computes accurate sub-indices across PM2.5, PM10, NO2, CO, and O3', () => {
-    // PM2.5: 30 -> 50 (Good), 60 -> 100 (Satisfactory), 90 -> 200 (Moderate), 120 -> 300 (Poor), 250 -> 400 (Very Poor)
+    // PM2.5 exact band ceilings and +0.1 step-crossing transitions
     expect(calculatePollutantSubIndex('pm25', 30)).toBe(50);
+    expect(calculatePollutantSubIndex('pm25', 30.1)).toBe(51);
     expect(calculatePollutantSubIndex('pm25', 60)).toBe(100);
+    expect(calculatePollutantSubIndex('pm25', 60.1)).toBe(101);
     expect(calculatePollutantSubIndex('pm25', 90)).toBe(200);
+    expect(calculatePollutantSubIndex('pm25', 90.1)).toBe(201);
     expect(calculatePollutantSubIndex('pm25', 120)).toBe(300);
+    expect(calculatePollutantSubIndex('pm25', 120.1)).toBe(301);
     expect(calculatePollutantSubIndex('pm25', 250)).toBe(400);
+    expect(calculatePollutantSubIndex('pm25', 250.1)).toBe(401);
     expect(calculatePollutantSubIndex('pm25', 420)).toBe(500);
 
     // PM10: 50 -> 50, 250 -> 200, 430 -> 400
@@ -66,11 +71,25 @@ describe('CPCB Indian NAQI Calculator', () => {
       o3: 32,
     });
 
+    expect(result.hasValidReading).toBe(true);
     expect(result.dominantPollutant).toBe('pm25');
     expect(result.dominantLabel).toBe('PM2.5');
     expect(result.category).toBe('Very Poor');
     expect(result.aqi).toBeGreaterThan(300);
     expect(result.aqi).toBeLessThanOrEqual(400);
     expect(result.subIndices).toHaveLength(5);
+  });
+
+  it('flags complete all-null sensor outages via hasValidReading: false instead of fabricating a Good reading', () => {
+    const outage = calculateIndianNaqi({
+      pm25: null,
+      pm10: null,
+      no2: null,
+      co: null,
+      o3: null,
+    });
+
+    expect(outage.hasValidReading).toBe(false);
+    expect(outage.subIndices.every((item) => item.subIndex === null)).toBe(true);
   });
 });

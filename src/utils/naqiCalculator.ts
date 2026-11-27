@@ -8,6 +8,10 @@ import type {
   PollutantSubIndex,
 } from '../types/airQuality';
 
+export const MIN_NAQI_SCORE = 0;
+export const MAX_NAQI_SCORE = 500;
+const POLLUTANT_KEYS: readonly PollutantKey[] = ['pm25', 'pm10', 'no2', 'co', 'o3'];
+
 /**
  * Official Central Pollution Control Board (CPCB) Indian National AQI (NAQI)
  * concentration breakpoints.
@@ -160,21 +164,19 @@ export function calculatePollutantSubIndex(
       const spanI = bp.iHigh - bp.iLow;
       const interpolated =
         ((concentration - bp.cLow) / spanC) * spanI + bp.iLow;
-      return Math.min(500, Math.max(0, Math.round(interpolated)));
+      return Math.min(MAX_NAQI_SCORE, Math.max(MIN_NAQI_SCORE, Math.round(interpolated)));
     }
   }
 
-  return 500;
+  return MAX_NAQI_SCORE;
 }
 
 /**
  * Computes the overall Indian NAQI score, category, dominant pollutant,
- * and per-pollutant sub-indices from live pollutant readings.
+ * availability flag, and per-pollutant sub-indices from live pollutant readings.
  */
 export function calculateIndianNaqi(readings: PollutantReadings): NaqiResult {
-  const keys: PollutantKey[] = ['pm25', 'pm10', 'no2', 'co', 'o3'];
-
-  const subIndices: PollutantSubIndex[] = keys.map((key) => {
+  const subIndices: PollutantSubIndex[] = POLLUTANT_KEYS.map((key) => {
     const concentration = readings[key];
     const subIndex = calculatePollutantSubIndex(key, concentration);
     return {
@@ -197,10 +199,12 @@ export function calculateIndianNaqi(readings: PollutantReadings): NaqiResult {
     }
   }
 
-  const finalAqi = maxSubIndex >= 0 ? maxSubIndex : 0;
+  const hasValidReading = maxSubIndex >= 0;
+  const finalAqi = hasValidReading ? maxSubIndex : MIN_NAQI_SCORE;
 
   return {
     aqi: finalAqi,
+    hasValidReading,
     category: getNaqiCategory(finalAqi),
     dominantPollutant: dominant,
     dominantLabel: POLLUTANT_META[dominant].label,

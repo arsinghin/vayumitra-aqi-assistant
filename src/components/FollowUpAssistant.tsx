@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useState, type FormEvent, type ReactNode } from 'react';
 import { Send } from 'lucide-react';
 import type { FollowUpMessage } from '../types/airQuality';
 import type { UiCopy } from '../data/i18n';
-import { formatIstTimestamp } from '../utils/formatters';
+import { DEFAULT_MAX_INPUT_LENGTH, formatIstTimestamp } from '../utils/formatters';
 
 export interface FollowUpAssistantProps {
   messages: FollowUpMessage[];
@@ -13,20 +13,21 @@ export interface FollowUpAssistantProps {
   onAsk: (question: string) => Promise<void>;
 }
 
-const MAX_QUESTION_LEN = 300;
+const MAX_QUESTION_LEN = DEFAULT_MAX_INPUT_LENGTH;
+const MIN_QUESTION_LEN = 3;
 
 /**
  * Interactive context-aware Q&A assistant grounded in live city AQI readings
  * and household profile. Renders responses strictly as safe React text nodes.
  */
-export function FollowUpAssistant({
+function FollowUpAssistantComponent({
   messages,
   asking,
   askError,
   disabled,
   copy,
   onAsk,
-}: FollowUpAssistantProps) {
+}: FollowUpAssistantProps): ReactNode {
   const [question, setQuestion] = useState('');
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
@@ -77,6 +78,7 @@ export function FollowUpAssistant({
       <div
         aria-live="polite"
         aria-atomic="false"
+        aria-busy={asking}
         className="space-y-3"
       >
         {messages.length === 0 && !asking && (
@@ -146,7 +148,8 @@ export function FollowUpAssistant({
           />
           <button
             type="submit"
-            disabled={asking || disabled || question.trim().length < 3}
+            disabled={asking || disabled || question.trim().length < MIN_QUESTION_LEN}
+            aria-busy={asking}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Send className="w-4 h-4" aria-hidden="true" />
@@ -157,3 +160,5 @@ export function FollowUpAssistant({
     </section>
   );
 }
+
+export const FollowUpAssistant = memo(FollowUpAssistantComponent);

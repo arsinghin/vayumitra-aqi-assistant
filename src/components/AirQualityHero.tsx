@@ -1,7 +1,9 @@
+import { memo, type ReactNode } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  CloudOff,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -14,7 +16,11 @@ import {
   getNaqiHealthNote,
   getNaqiVisualTokens,
 } from '../utils/naqiCalculator';
-import { formatIstTimestamp, formatPollutantValue } from '../utils/formatters';
+import { formatIstTimestamp } from '../utils/formatters';
+import { PollutantBreakdownGrid } from './PollutantBreakdownGrid';
+import { HourlyTrajectoryChart } from './HourlyTrajectoryChart';
+
+const SKELETON_POLLUTANT_SLOTS = 5;
 
 export interface AirQualityHeroProps {
   aqiData: AirQualityData | null;
@@ -25,7 +31,7 @@ export interface AirQualityHeroProps {
   onRetry: () => void;
 }
 
-function renderCategoryIcon(category: NaqiCategory) {
+function renderCategoryIcon(category: NaqiCategory): ReactNode {
   switch (category) {
     case 'Good':
       return <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />;
@@ -42,23 +48,34 @@ function renderCategoryIcon(category: NaqiCategory) {
   }
 }
 
+function formatProvenanceLocation(aqiData: AirQualityData): string {
+  if (aqiData.stationName) {
+    return aqiData.stationName;
+  }
+  const latDir = aqiData.city.latitude >= 0 ? 'N' : 'S';
+  const lonDir = aqiData.city.longitude >= 0 ? 'E' : 'W';
+  return `${Math.abs(aqiData.city.latitude).toFixed(2)}°${latDir}, ${Math.abs(aqiData.city.longitude).toFixed(2)}°${lonDir}`;
+}
+
 /**
- * Primary telemetry panel presenting real-time Indian NAQI score, category icon + text,
- * exact source & IST timestamp, 5 pollutant sub-indices, and 12-hour NAQI trajectory.
+ * Primary telemetry panel presenting real-time Indian NAQI score (or explicit
+ * Sensor Unavailable status when all sensors are offline), exact source,
+ * station/coordinates & IST timestamp, 5 pollutant sub-indices, and 12-hour trajectory.
  */
-export function AirQualityHero({
+function AirQualityHeroComponent({
   aqiData,
   loading,
   error,
   language,
   copy,
   onRetry,
-}: AirQualityHeroProps) {
+}: AirQualityHeroProps): ReactNode {
   if (loading && !aqiData) {
     return (
       <section
         id="air-quality"
         role="status"
+        aria-busy="true"
         aria-label="Loading live air quality readings"
         className="bg-white border border-slate-200 rounded-xl p-6 space-y-6 animate-pulse"
       >
@@ -71,7 +88,7 @@ export function AirQualityHero({
           <div className="h-20 w-40 bg-slate-100 rounded-lg" />
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-slate-100">
-          {Array.from({ length: 5 }).map((_, idx) => (
+          {Array.from({ length: SKELETON_POLLUTANT_SLOTS }).map((_, idx) => (
             <div key={idx} className="h-20 bg-slate-100 rounded-lg" />
           ))}
         </div>
@@ -107,24 +124,27 @@ export function AirQualityHero({
     return null;
   }
 
+  const hasValidReading = aqiData.naqi.hasValidReading;
   const tokens = getNaqiVisualTokens(aqiData.naqi.category);
-  const categoryLabel = getNaqiCategoryLabel(aqiData.naqi.category, language);
-  const healthNote = getNaqiHealthNote(aqiData.naqi.category, language);
+  const categoryLabel = hasValidReading
+    ? getNaqiCategoryLabel(aqiData.naqi.category, language)
+    : copy.sensorUnavailableLabel;
+  const healthNote = hasValidReading
+    ? getNaqiHealthNote(aqiData.naqi.category, language)
+    : copy.sensorUnavailableNote;
   const cityDisplay =
-    language === 'hi' ? `${aqiData.city.nameHi} (${aqiData.city.name})` : aqiData.city.name;
-  const maxForecastAqi = Math.max(
-    100,
-    ...aqiData.hourlyForecast.map((point) => point.aqi),
-  );
+    language === 'hi'
+      ? `${aqiData.city.nameHi} (${aqiData.city.name})`
+      : aqiData.city.name;
 
   return (
     <section
       id="air-quality"
       aria-labelledby="aqi-city-heading"
       aria-live="polite"
+      aria-busy={loading}
       className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
     >
-      {/* Top summary row */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div className="space-y-2.5 min-w-0 flex-1">
           <p className="text-xs font-medium text-slate-500">
@@ -146,13 +166,11 @@ export function AirQualityHero({
             {healthNote}
           </p>
 
-          {/* Unboxed clean metadata strip (Source · Updated IST · Feed mode) */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
             <span>
               {copy.dataSourceLabel}:{' '}
               <strong className="font-semibold text-slate-700">
-                {aqiData.source}
-                {aqiData.stationName ? ` (${aqiData.stationName})` : ''}
+                {aqiData.source} ({formatProvenanceLocation(aqiData)})
               </strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -160,39 +178,48 @@ export function AirQualityHero({
               {copy.lastUpdatedLabel}: {formatIstTimestamp(aqiData.measurementTimeIso)}
             </span>
             <span aria-hidden="true">·</span>
-            <span>
-              {aqiData.fromCache ? copy.cachedLabel : copy.liveFeedLabel}
-            </span>
+            <span>{aqiData.fromCache ? copy.cachedLabel : copy.liveFeedLabel}</span>
           </div>
         </div>
 
-        {/* Dominant NAQI readout block */}
         <div
-          className={`shrink-0 rounded-xl border px-5 py-4 min-w-[220px] ${tokens.bgTintClass} ${tokens.borderClass}`}
+          className={`shrink-0 rounded-xl border px-5 py-4 min-w-[220px] ${
+            hasValidReading
+              ? `${tokens.bgTintClass} ${tokens.borderClass}`
+              : 'bg-slate-50 border-slate-200'
+          }`}
         >
           <div className="flex items-baseline justify-between gap-4">
             <span
               data-testid="live-naqi-score"
-              className={`text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight ${tokens.textClass}`}
+              className={`text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight ${
+                hasValidReading ? tokens.textClass : 'text-slate-600'
+              }`}
             >
-              {aqiData.naqi.aqi}
+              {hasValidReading ? aqiData.naqi.aqi : '—'}
             </span>
             <span className="text-xs font-mono tabular-nums text-slate-600">
-              NAQI ({tokens.rangeLabel})
+              {hasValidReading ? `NAQI (${tokens.rangeLabel})` : 'NAQI (N/A)'}
             </span>
           </div>
 
           <div
-            className={`mt-2.5 flex items-center gap-2 text-sm font-bold ${tokens.textClass}`}
+            className={`mt-2.5 flex items-center gap-2 text-sm font-bold ${
+              hasValidReading ? tokens.textClass : 'text-slate-700'
+            }`}
           >
-            {renderCategoryIcon(aqiData.naqi.category)}
+            {hasValidReading ? (
+              renderCategoryIcon(aqiData.naqi.category)
+            ) : (
+              <CloudOff className="w-5 h-5 shrink-0 text-slate-500" aria-hidden="true" />
+            )}
             <span data-testid="live-naqi-category">{categoryLabel}</span>
           </div>
 
           <p className="mt-1.5 text-xs text-slate-700">
             {copy.dominantPollutant}:{' '}
             <span className="font-mono font-semibold">
-              {aqiData.naqi.dominantLabel}
+              {hasValidReading ? aqiData.naqi.dominantLabel : 'N/A'}
             </span>
           </p>
         </div>
@@ -214,120 +241,20 @@ export function AirQualityHero({
         </div>
       )}
 
-      {/* 5 Live Pollutants Breakdown */}
-      <div className="pt-5 border-t border-slate-100 space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900">
-          {copy.pollutantBreakdownTitle}
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {aqiData.naqi.subIndices.map((item) => {
-            const isDominant =
-              item.pollutant === aqiData.naqi.dominantPollutant &&
-              item.subIndex !== null;
-            const itemTokens = item.category
-              ? getNaqiVisualTokens(item.category)
-              : null;
-            const pct =
-              item.subIndex !== null
-                ? Math.min(100, Math.max(4, Math.round((item.subIndex / 500) * 100)))
-                : 0;
+      <PollutantBreakdownGrid
+        title={copy.pollutantBreakdownTitle}
+        subIndices={aqiData.naqi.subIndices}
+        dominantPollutant={aqiData.naqi.dominantPollutant}
+        hasValidReading={hasValidReading}
+        language={language}
+      />
 
-            return (
-              <div
-                key={item.pollutant}
-                className={`rounded-lg border p-3.5 space-y-2 ${
-                  isDominant
-                    ? 'border-slate-300 bg-slate-50/90'
-                    : 'border-slate-200/80 bg-white'
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-xs font-bold text-slate-800">
-                    {item.label}
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500">
-                    {item.subIndex !== null ? `SI ${item.subIndex}` : 'N/A'}
-                  </span>
-                </div>
-
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-bold font-mono tabular-nums text-slate-900">
-                    {formatPollutantValue(item.pollutant, item.concentration)}
-                  </span>
-                  <span className="text-[11px] text-slate-500">{item.unit}</span>
-                </div>
-
-                <div
-                  className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden"
-                  aria-hidden="true"
-                >
-                  <div
-                    className={`h-full rounded-full ${
-                      itemTokens ? itemTokens.barClass : 'bg-slate-300'
-                    }`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-
-                <p className="text-[11px] text-slate-600 truncate">
-                  {item.category
-                    ? getNaqiCategoryLabel(item.category, language)
-                    : 'Not reported'}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Live 12-Hour NAQI Trajectory from Open-Meteo */}
-      {aqiData.hourlyForecast.length > 0 && (
-        <div className="pt-5 border-t border-slate-100 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
-              {copy.hourlyOutlookTitle}
-            </h2>
-            <span className="text-xs text-slate-500">
-              Open-Meteo hourly model
-            </span>
-          </div>
-
-          <div
-            className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end pt-2"
-            role="list"
-            aria-label={copy.hourlyOutlookTitle}
-          >
-            {aqiData.hourlyForecast.slice(0, 12).map((point) => {
-              const barTokens = getNaqiVisualTokens(point.category);
-              const heightPct = Math.max(
-                14,
-                Math.min(100, Math.round((point.aqi / maxForecastAqi) * 100)),
-              );
-              return (
-                <div
-                  key={point.timeIso}
-                  role="listitem"
-                  aria-label={`${point.hourLabelIst}: NAQI ${point.aqi}, ${point.category}`}
-                  className="flex flex-col items-center gap-1.5"
-                >
-                  <span className="text-[11px] font-mono tabular-nums font-medium text-slate-700">
-                    {point.aqi}
-                  </span>
-                  <div className="w-full h-16 bg-slate-100 rounded-md flex items-end overflow-hidden">
-                    <div
-                      className={`w-full rounded-t-sm transition-all ${barTokens.barClass}`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                    {point.hourLabelIst.replace(':00', '')}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <HourlyTrajectoryChart
+        title={copy.hourlyOutlookTitle}
+        hourlyForecast={aqiData.hourlyForecast}
+      />
     </section>
   );
 }
+
+export const AirQualityHero = memo(AirQualityHeroComponent);

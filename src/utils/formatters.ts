@@ -1,6 +1,11 @@
 import type { PollutantKey, UserProfile } from '../types/airQuality';
 
 const IST_TIMEZONE = 'Asia/Kolkata';
+export const DEFAULT_MAX_INPUT_LENGTH = 300;
+export const AQI_CACHE_BUCKET_SIZE = 10;
+const MIN_NAQI_BUCKET_SCORE = 0;
+const MAX_NAQI_BUCKET_SCORE = 500;
+const SMALL_CONCENTRATION_THRESHOLD = 10;
 
 /**
  * Formats an ISO timestamp string or Date into a human-readable Indian Standard Time (IST) string.
@@ -55,24 +60,31 @@ export function formatPollutantValue(
   if (pollutant === 'co') {
     return value.toFixed(2);
   }
-  return value < 10 ? value.toFixed(1) : Math.round(value).toString();
+  return value < SMALL_CONCENTRATION_THRESHOLD
+    ? value.toFixed(1)
+    : Math.round(value).toString();
 }
 
 /**
- * Sanitizes user text inputs before sending to backend/Gemini:
- * - Strips ASCII control characters
+ * Sanitizes user text inputs before sending to backend/AI:
+ * - Strips ASCII control characters and XML/HTML angle-bracket delimiters (<, >)
  * - Collapses excessive whitespace
  * - Enforces a strict maximum character length
  */
-export function sanitizeUserInput(raw: string, maxLength = 300): string {
-  const withoutControl = raw.replace(/[\u0000-\u001F\u007F]/g, ' ');
+export function sanitizeUserInput(
+  raw: string,
+  maxLength = DEFAULT_MAX_INPUT_LENGTH,
+): string {
+  const withoutControl = raw
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '');
   const normalized = withoutControl.replace(/\s+/g, ' ').trim();
   return normalized.slice(0, maxLength);
 }
 
 /**
  * Builds a deterministic hash key for user profile attributes to deduplicate
- * identical Gemini recommendation requests.
+ * identical AI recommendation requests.
  */
 export function buildProfileHash(profile: UserProfile): string {
   return [
@@ -81,6 +93,20 @@ export function buildProfileHash(profile: UserProfile): string {
     profile.routineFocus,
     profile.hasAirPurifier ? 'purifier_yes' : 'purifier_no',
   ].join('|');
+}
+
+/**
+ * Computes the 10-point NAQI bucket label for stable cache deduplication.
+ */
+export function getAqiCacheBucket(aqiScore?: number): number | 'any' {
+  if (typeof aqiScore !== 'number' || !Number.isFinite(aqiScore)) {
+    return 'any';
+  }
+  const clamped = Math.max(
+    MIN_NAQI_BUCKET_SCORE,
+    Math.min(MAX_NAQI_BUCKET_SCORE, aqiScore),
+  );
+  return Math.floor(clamped / AQI_CACHE_BUCKET_SIZE) * AQI_CACHE_BUCKET_SIZE;
 }
 
 /**
@@ -93,9 +119,6 @@ export function buildRecommendationCacheKey(
   profile: UserProfile,
   aqiScore?: number,
 ): string {
-  const aqiBucket =
-    typeof aqiScore === 'number' && Number.isFinite(aqiScore)
-      ? Math.floor(Math.max(0, Math.min(500, aqiScore)) / 10) * 10
-      : 'any';
+  const aqiBucket = getAqiCacheBucket(aqiScore);
   return `${cityId}::${aqiCategory}::b${aqiBucket}::${buildProfileHash(profile)}::${profile.language}`;
 }

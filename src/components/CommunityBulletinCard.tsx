@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { CommunityBulletin } from '../types/airQuality';
 import type { UiCopy } from '../data/i18n';
+
+const COPY_FEEDBACK_RESET_MS = 2_500;
 
 export interface CommunityBulletinCardProps {
   bulletin: CommunityBulletin | null;
@@ -13,11 +15,11 @@ export interface CommunityBulletinCardProps {
  * Shareable Community / RWA Smog Bulletin with one-click clipboard copy
  * and polite ARIA announcement on copy confirmation.
  */
-export function CommunityBulletinCard({
+function CommunityBulletinCardComponent({
   bulletin,
   loading,
   copy,
-}: CommunityBulletinCardProps) {
+}: CommunityBulletinCardProps): ReactNode {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -27,7 +29,7 @@ export function CommunityBulletinCard({
     try {
       await navigator.clipboard.writeText(bulletin.shareText);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_RESET_MS);
     } catch {
       // Fallback for restricted iframe clipboard contexts
       const textarea = document.createElement('textarea');
@@ -41,7 +43,7 @@ export function CommunityBulletinCard({
       document.body.removeChild(textarea);
       if (succeeded) {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
+        window.setTimeout(() => setCopied(false), COPY_FEEDBACK_RESET_MS);
       } else {
         setCopyError('Unable to copy automatically. Please select and copy the text manually.');
       }
@@ -52,6 +54,7 @@ export function CommunityBulletinCard({
     return (
       <section
         role="status"
+        aria-busy="true"
         aria-label="Loading community smog bulletin"
         className="bg-white border border-slate-200 rounded-xl p-6 space-y-3 animate-pulse"
       >
@@ -131,3 +134,5 @@ export function CommunityBulletinCard({
     </section>
   );
 }
+
+export const CommunityBulletinCard = memo(CommunityBulletinCardComponent);

@@ -1,0 +1,237 @@
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { Loader2, MapPin, Search, X } from 'lucide-react';
+import type { IndianCity, LanguageCode } from '../types/airQuality';
+import type { UiCopy } from '../data/i18n';
+import { useCitySearch } from '../hooks/useCitySearch';
+
+const MAX_CITY_QUERY_LEN = 60;
+
+export interface CitySearchComboboxProps {
+  cities: readonly IndianCity[];
+  selectedCityId: string;
+  language: LanguageCode;
+  copy: UiCopy;
+  onChooseCity: (city: IndianCity) => void;
+}
+
+/**
+ * Accessible WAI-ARIA combobox for live pan-India city search with keyboard navigation
+ * (ArrowUp, ArrowDown, Enter, Escape) and outside-click dismissal.
+ */
+function CitySearchComboboxComponent({
+  cities,
+  selectedCityId,
+  language,
+  copy,
+  onChooseCity,
+}: CitySearchComboboxProps): ReactNode {
+  const {
+    searchInput,
+    setSearchInput,
+    combinedSuggestions,
+    searchingRemote,
+    searchError,
+    resetSearch,
+  } = useCitySearch(cities, copy.citySearchError);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const comboboxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleOutsideClick(event: MouseEvent): void {
+      if (
+        comboboxRef.current &&
+        event.target instanceof Node &&
+        !comboboxRef.current.contains(event.target)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    setHighlightedIndex(combinedSuggestions.length > 0 ? 0 : -1);
+  }, [combinedSuggestions]);
+
+  const selectSuggestion = (city: IndianCity): void => {
+    onChooseCity(city);
+    resetSearch();
+    setDropdownOpen(false);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (!dropdownOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      setDropdownOpen(true);
+      return;
+    }
+    if (event.key === 'Escape') {
+      setDropdownOpen(false);
+      return;
+    }
+    if (event.key === 'ArrowDown' && combinedSuggestions.length > 0) {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % combinedSuggestions.length);
+      return;
+    }
+    if (event.key === 'ArrowUp' && combinedSuggestions.length > 0) {
+      event.preventDefault();
+      setHighlightedIndex((prev) =>
+        prev <= 0 ? combinedSuggestions.length - 1 : prev - 1,
+      );
+      return;
+    }
+    if (event.key === 'Enter' && dropdownOpen && combinedSuggestions.length > 0) {
+      event.preventDefault();
+      const target =
+        highlightedIndex >= 0 && highlightedIndex < combinedSuggestions.length
+          ? combinedSuggestions[highlightedIndex]
+          : combinedSuggestions[0];
+      if (target) {
+        selectSuggestion(target);
+      }
+    }
+  };
+
+  const showSuggestions = dropdownOpen && searchInput.trim().length > 0;
+  const activeOptionId =
+    showSuggestions &&
+    highlightedIndex >= 0 &&
+    highlightedIndex < combinedSuggestions.length
+      ? `city-option-${combinedSuggestions[highlightedIndex].id}`
+      : undefined;
+
+  return (
+    <div ref={comboboxRef} className="relative">
+      <label
+        htmlFor="city-search-input"
+        className="block text-xs font-semibold text-slate-700 mb-1.5"
+      >
+        {copy.citySearchLabel}
+      </label>
+      <div className="relative">
+        {searchingRemote ? (
+          <Loader2
+            className="w-4 h-4 text-teal-700 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none animate-spin"
+            aria-hidden="true"
+          />
+        ) : (
+          <Search
+            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+        )}
+        <input
+          id="city-search-input"
+          type="text"
+          maxLength={MAX_CITY_QUERY_LEN}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showSuggestions}
+          aria-controls="city-search-listbox"
+          aria-activedescendant={activeOptionId}
+          aria-busy={searchingRemote}
+          value={searchInput}
+          onFocus={() => setDropdownOpen(true)}
+          onChange={(e) => {
+            setSearchInput(e.target.value);
+            setDropdownOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder={copy.citySearchPlaceholder}
+          className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-teal-600 transition-colors"
+        />
+        {searchInput.length > 0 && (
+          <button
+            type="button"
+            aria-label={copy.cityClearSearch}
+            onClick={() => {
+              resetSearch();
+              setDropdownOpen(false);
+            }}
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {showSuggestions && (
+        <div
+          id="city-search-listbox"
+          role="listbox"
+          aria-label={copy.citySearchLabel}
+          className="absolute z-30 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-lg shadow-sm max-h-64 overflow-y-auto divide-y divide-slate-100"
+        >
+          {combinedSuggestions.map((city, idx) => (
+            <button
+              key={city.id}
+              id={`city-option-${city.id}`}
+              type="button"
+              role="option"
+              aria-selected={city.id === selectedCityId}
+              onMouseEnter={() => setHighlightedIndex(idx)}
+              onClick={() => selectSuggestion(city)}
+              className={`w-full min-h-[40px] px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                idx === highlightedIndex
+                  ? 'bg-teal-50 text-teal-950'
+                  : 'bg-white text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                <span className="truncate text-sm font-medium">
+                  {language === 'hi' && city.nameHi !== city.name
+                    ? `${city.nameHi} (${city.name})`
+                    : city.name}
+                </span>
+              </span>
+              <span className="text-xs text-slate-500 shrink-0 truncate max-w-[42%]">
+                {city.state}
+              </span>
+            </button>
+          ))}
+
+          {searchingRemote && (
+            <div className="px-3 py-2.5 text-xs text-slate-500 flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700" aria-hidden="true" />
+              <span>{copy.citySearching}</span>
+            </div>
+          )}
+
+          {!searchingRemote && combinedSuggestions.length === 0 && !searchError && (
+            <div className="px-3 py-3 text-xs text-slate-500 flex items-center justify-between gap-2">
+              <span>{copy.cityNoResults}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  resetSearch();
+                  setDropdownOpen(false);
+                }}
+                className="text-teal-700 font-medium hover:underline cursor-pointer whitespace-nowrap"
+              >
+                {copy.cityClearSearch}
+              </button>
+            </div>
+          )}
+
+          {searchError && (
+            <div role="alert" className="px-3 py-2.5 text-xs text-rose-700">
+              {searchError}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const CitySearchCombobox = memo(CitySearchComboboxComponent);

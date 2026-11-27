@@ -5,8 +5,23 @@
  * - Reads OPENAQ_API_KEY exclusively from server-side process.env (never VITE_*).
  * - Strictly validates geographic coordinates before querying hardcoded HTTPS origins
  *   (Open-Meteo and OpenAQ v3), preventing SSRF.
- * - Sanitizes optional city name metadata to strip control characters.
+ * - Sanitizes optional city name metadata to strip control & delimiter characters.
  */
+
+const OPEN_METEO_AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const OPENAQ_LOCATIONS_URL = 'https://api.openaq.org/v3/locations';
+const OPEN_METEO_TIMEOUT_MS = 8_000;
+const OPENAQ_TIMEOUT_MS = 5_000;
+const OPENAQ_SEARCH_RADIUS_METERS = '15000';
+const OPENAQ_LOCATION_LIMIT = '3';
+const HOURLY_FORECAST_LIMIT = 12;
+const CO_UG_TO_MG_DIVISOR = 1_000;
+const MAX_CITY_LABEL_LEN = 80;
+const MIN_LATITUDE = -90;
+const MAX_LATITUDE = 90;
+const MIN_LONGITUDE = -180;
+const MAX_LONGITUDE = 180;
+const COORD_PRECISION_DECIMALS = 5;
 
 export interface ServerPollutantReadings {
   pm25: number | null;
@@ -31,51 +46,25 @@ export interface ServerAirQualityPayload {
   fetchedAtIso: string;
 }
 
-interface OpenMeteoAirQualityResponse {
-  current?: {
-    time?: string;
-    pm10?: number | null;
-    pm2_5?: number | null;
-    carbon_monoxide?: number | null;
-    nitrogen_dioxide?: number | null;
-    ozone?: number | null;
-  };
-  hourly?: {
-    time?: string[];
-    pm10?: Array<number | null>;
-    pm2_5?: Array<number | null>;
-    carbon_monoxide?: Array<number | null>;
-    nitrogen_dioxide?: Array<number | null>;
-    ozone?: Array<number | null>;
-  };
+interface OpenAqSensorMeta {
+  name: string;
+  units: string;
 }
 
-interface OpenAqLocationSensor {
-  id?: number;
-  parameter?: {
-    name?: string;
-    units?: string;
-  };
-}
-
-interface OpenAqLocation {
-  id?: number;
-  name?: string;
-  sensors?: OpenAqLocationSensor[];
-}
-
-interface OpenAqLatestMeasurement {
-  sensorsId?: number;
-  value?: number | null;
-  datetime?: {
-    utc?: string;
-  };
+interface OpenAqStationCandidate {
+  id: number;
+  name: string;
+  sensorMap: Map<number, OpenAqSensorMeta>;
 }
 
 export interface ServerAirQualityOptions {
   openAqApiKey?: string;
   fetchImpl?: typeof fetch;
   cityName?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function toFiniteNonNegative(value: unknown): number | null {
@@ -85,16 +74,26 @@ function toFiniteNonNegative(value: unknown): number | null {
   return value;
 }
 
+function readArrayElement(record: Record<string, unknown>, key: string, index: number): unknown {
+  const arr = record[key];
+  return Array.isArray(arr) ? arr[index] : undefined;
+}
+
+function convertCoUgToMg(coUg: number | null): number | null {
+  return coUg !== null ? Number((coUg / CO_UG_TO_MG_DIVISOR).toFixed(3)) : null;
+}
+
 /**
- * Strips control characters and enforces a safe display length on city labels.
+ * Strips control & angle-bracket delimiter characters and enforces a safe display length.
  */
 export function sanitizeCityLabel(raw: string | undefined): string {
   if (!raw) return '';
   return raw
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 80);
+    .slice(0, MAX_CITY_LABEL_LEN);
 }
 
 /**
@@ -129,28 +128,35 @@ export function validateCoordinates(
   ) {
     return null;
   }
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+  if (
+    latitude < MIN_LATITUDE ||
+    latitude > MAX_LATITUDE ||
+    longitude < MIN_LONGITUDE ||
+    longitude > MAX_LONGITUDE
+  ) {
     return null;
   }
 
   return {
-    latitude: Number(latitude.toFixed(5)),
-    longitude: Number(longitude.toFixed(5)),
+    latitude: Number(latitude.toFixed(COORD_PRECISION_DECIMALS)),
+    longitude: Number(longitude.toFixed(COORD_PRECISION_DECIMALS)),
   };
 }
 
 function extractOpenMeteoHourly(
-  payload: OpenMeteoAirQualityResponse,
+  hourlyRecord: Record<string, unknown> | null,
   referenceIso: string,
 ): ServerHourlyReading[] {
-  const times = payload.hourly?.time ?? [];
+  if (!hourlyRecord || !Array.isArray(hourlyRecord.time)) {
+    return [];
+  }
+  const times = hourlyRecord.time.filter((t): t is string => typeof t === 'string');
   if (times.length === 0) {
     return [];
   }
 
   const refMs = new Date(referenceIso).getTime();
   let startIndex = 0;
-
   if (Number.isFinite(refMs)) {
     const found = times.findIndex(
       (t) => new Date(normalizeServerIstIso(t)).getTime() >= refMs,
@@ -161,18 +167,17 @@ function extractOpenMeteoHourly(
   }
 
   const hourly: ServerHourlyReading[] = [];
-  const endIndex = Math.min(times.length, startIndex + 12);
+  const endIndex = Math.min(times.length, startIndex + HOURLY_FORECAST_LIMIT);
 
   for (let i = startIndex; i < endIndex; i++) {
-    const coRaw = toFiniteNonNegative(payload.hourly?.carbon_monoxide?.[i]);
     hourly.push({
       timeIso: normalizeServerIstIso(times[i]),
       readings: {
-        pm25: toFiniteNonNegative(payload.hourly?.pm2_5?.[i]),
-        pm10: toFiniteNonNegative(payload.hourly?.pm10?.[i]),
-        no2: toFiniteNonNegative(payload.hourly?.nitrogen_dioxide?.[i]),
-        co: coRaw !== null ? Number((coRaw / 1000).toFixed(3)) : null,
-        o3: toFiniteNonNegative(payload.hourly?.ozone?.[i]),
+        pm25: toFiniteNonNegative(readArrayElement(hourlyRecord, 'pm2_5', i)),
+        pm10: toFiniteNonNegative(readArrayElement(hourlyRecord, 'pm10', i)),
+        no2: toFiniteNonNegative(readArrayElement(hourlyRecord, 'nitrogen_dioxide', i)),
+        co: convertCoUgToMg(toFiniteNonNegative(readArrayElement(hourlyRecord, 'carbon_monoxide', i))),
+        o3: toFiniteNonNegative(readArrayElement(hourlyRecord, 'ozone', i)),
       },
     });
   }
@@ -198,35 +203,129 @@ async function fetchOpenMeteo(
     forecast_days: '2',
   });
 
-  const url = `https://air-quality-api.open-meteo.com/v1/air-quality?${params.toString()}`;
-  const response = await fetchImpl(url, {
+  const response = await fetchImpl(`${OPEN_METEO_AIR_QUALITY_URL}?${params.toString()}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(OPEN_METEO_TIMEOUT_MS),
   });
 
   if (!response.ok) {
     throw new Error(`Open-Meteo Air Quality API returned HTTP ${response.status}`);
   }
 
-  const payload = (await response.json()) as OpenMeteoAirQualityResponse;
-  if (!payload.current) {
+  const rawPayload: unknown = await response.json();
+  const payload = isRecord(rawPayload) ? rawPayload : null;
+  const current = payload && isRecord(payload.current) ? payload.current : null;
+  if (!current) {
     throw new Error('Open-Meteo response did not include current air quality readings.');
   }
 
-  const coUg = toFiniteNonNegative(payload.current.carbon_monoxide);
   const readings: ServerPollutantReadings = {
-    pm25: toFiniteNonNegative(payload.current.pm2_5),
-    pm10: toFiniteNonNegative(payload.current.pm10),
-    no2: toFiniteNonNegative(payload.current.nitrogen_dioxide),
-    co: coUg !== null ? Number((coUg / 1000).toFixed(3)) : null,
-    o3: toFiniteNonNegative(payload.current.ozone),
+    pm25: toFiniteNonNegative(current.pm2_5),
+    pm10: toFiniteNonNegative(current.pm10),
+    no2: toFiniteNonNegative(current.nitrogen_dioxide),
+    co: convertCoUgToMg(toFiniteNonNegative(current.carbon_monoxide)),
+    o3: toFiniteNonNegative(current.ozone),
   };
 
-  const measurementTimeIso = normalizeServerIstIso(payload.current.time);
-  const hourly = extractOpenMeteoHourly(payload, measurementTimeIso);
+  const measurementTimeIso = normalizeServerIstIso(
+    typeof current.time === 'string' ? current.time : undefined,
+  );
+  const hourlyRecord = payload && isRecord(payload.hourly) ? payload.hourly : null;
+  const hourly = extractOpenMeteoHourly(hourlyRecord, measurementTimeIso);
 
   return { readings, hourly, measurementTimeIso };
+}
+
+function buildOpenAqSensorMap(rawSensors: unknown): Map<number, OpenAqSensorMeta> {
+  const sensorMap = new Map<number, OpenAqSensorMeta>();
+  if (!Array.isArray(rawSensors)) {
+    return sensorMap;
+  }
+  for (const sensor of rawSensors) {
+    if (!isRecord(sensor) || typeof sensor.id !== 'number') continue;
+    const param = isRecord(sensor.parameter) ? sensor.parameter : null;
+    const name = typeof param?.name === 'string' ? param.name.toLowerCase() : '';
+    if (!name) continue;
+    const units = typeof param?.units === 'string' ? param.units.toLowerCase() : '';
+    sensorMap.set(sensor.id, { name, units });
+  }
+  return sensorMap;
+}
+
+async function fetchNearestOpenAqStation(
+  latitude: number,
+  longitude: number,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+): Promise<OpenAqStationCandidate | null> {
+  const locParams = new URLSearchParams({
+    coordinates: `${latitude},${longitude}`,
+    radius: OPENAQ_SEARCH_RADIUS_METERS,
+    limit: OPENAQ_LOCATION_LIMIT,
+  });
+  const locRes = await fetchImpl(`${OPENAQ_LOCATIONS_URL}?${locParams.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json', 'X-API-Key': apiKey },
+    signal: AbortSignal.timeout(OPENAQ_TIMEOUT_MS),
+  });
+  if (!locRes.ok) {
+    return null;
+  }
+
+  const rawLoc: unknown = await locRes.json();
+  const results = isRecord(rawLoc) && Array.isArray(rawLoc.results) ? rawLoc.results : [];
+  const station = results.length > 0 && isRecord(results[0]) ? results[0] : null;
+  if (!station || typeof station.id !== 'number' || !Number.isInteger(station.id)) {
+    return null;
+  }
+
+  const sensorMap = buildOpenAqSensorMap(station.sensors);
+  if (sensorMap.size === 0) {
+    return null;
+  }
+
+  return {
+    id: station.id,
+    name: typeof station.name === 'string' ? station.name : '',
+    sensorMap,
+  };
+}
+
+function mapOpenAqMeasurements(
+  measurements: unknown[],
+  sensorMap: Map<number, OpenAqSensorMeta>,
+): { readings: Partial<ServerPollutantReadings>; latestUtc?: string } {
+  const partial: Partial<ServerPollutantReadings> = {};
+  let latestUtc: string | undefined;
+
+  for (const item of measurements) {
+    if (!isRecord(item) || typeof item.sensorsId !== 'number') continue;
+    const meta = sensorMap.get(item.sensorsId);
+    const val = toFiniteNonNegative(item.value);
+    if (!meta || val === null) continue;
+
+    const utc =
+      isRecord(item.datetime) && typeof item.datetime.utc === 'string'
+        ? item.datetime.utc
+        : undefined;
+    if (utc && (!latestUtc || utc > latestUtc)) {
+      latestUtc = utc;
+    }
+
+    if (meta.name === 'pm25') partial.pm25 = val;
+    else if (meta.name === 'pm10') partial.pm10 = val;
+    else if (meta.name === 'no2') partial.no2 = val;
+    else if (meta.name === 'o3') partial.o3 = val;
+    else if (meta.name === 'co') {
+      partial.co =
+        meta.units.includes('µg') || meta.units.includes('ug')
+          ? convertCoUgToMg(val)
+          : val;
+    }
+  }
+
+  return { readings: partial, latestUtc };
 }
 
 async function tryFetchOpenAqServerStation(
@@ -241,100 +340,36 @@ async function tryFetchOpenAqServerStation(
   measurementTimeIso?: string;
 } | null> {
   try {
-    const locParams = new URLSearchParams({
-      coordinates: `${latitude},${longitude}`,
-      radius: '15000',
-      limit: '3',
-    });
-    const locUrl = `https://api.openaq.org/v3/locations?${locParams.toString()}`;
-    const locRes = await fetchImpl(locUrl, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-API-Key': apiKey,
-      },
-      signal: AbortSignal.timeout(5000),
-    });
-
-    if (!locRes.ok) {
+    const station = await fetchNearestOpenAqStation(latitude, longitude, apiKey, fetchImpl);
+    if (!station) {
       return null;
     }
 
-    const locPayload = (await locRes.json()) as { results?: OpenAqLocation[] };
-    const station = locPayload.results?.[0];
-    if (!station?.id || !Number.isInteger(station.id) || !station.sensors?.length) {
-      return null;
-    }
-
-    const latestUrl = `https://api.openaq.org/v3/locations/${station.id}/latest`;
-    const latestRes = await fetchImpl(latestUrl, {
+    const latestRes = await fetchImpl(`${OPENAQ_LOCATIONS_URL}/${station.id}/latest`, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-API-Key': apiKey,
-      },
-      signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json', 'X-API-Key': apiKey },
+      signal: AbortSignal.timeout(OPENAQ_TIMEOUT_MS),
     });
-
     if (!latestRes.ok) {
       return null;
     }
 
-    const latestPayload = (await latestRes.json()) as {
-      results?: OpenAqLatestMeasurement[];
-    };
-    const measurements = latestPayload.results ?? [];
+    const rawLatest: unknown = await latestRes.json();
+    const measurements =
+      isRecord(rawLatest) && Array.isArray(rawLatest.results) ? rawLatest.results : [];
     if (measurements.length === 0) {
       return null;
     }
 
-    const sensorMap = new Map<number, { name: string; units: string }>();
-    for (const sensor of station.sensors) {
-      if (typeof sensor.id === 'number' && sensor.parameter?.name) {
-        sensorMap.set(sensor.id, {
-          name: sensor.parameter.name.toLowerCase(),
-          units: (sensor.parameter.units ?? '').toLowerCase(),
-        });
-      }
-    }
-
-    const partial: Partial<ServerPollutantReadings> = {};
-    let latestUtc: string | undefined;
-
-    for (const measurement of measurements) {
-      if (typeof measurement.sensorsId !== 'number') continue;
-      const meta = sensorMap.get(measurement.sensorsId);
-      const val = toFiniteNonNegative(measurement.value);
-      if (!meta || val === null) continue;
-
-      if (
-        measurement.datetime?.utc &&
-        (!latestUtc || measurement.datetime.utc > latestUtc)
-      ) {
-        latestUtc = measurement.datetime.utc;
-      }
-
-      if (meta.name === 'pm25') partial.pm25 = val;
-      else if (meta.name === 'pm10') partial.pm10 = val;
-      else if (meta.name === 'no2') partial.no2 = val;
-      else if (meta.name === 'o3') partial.o3 = val;
-      else if (meta.name === 'co') {
-        partial.co =
-          meta.units.includes('µg') || meta.units.includes('ug')
-            ? Number((val / 1000).toFixed(3))
-            : val;
-      }
-    }
-
-    if (Object.keys(partial).length === 0) {
+    const { readings, latestUtc } = mapOpenAqMeasurements(measurements, station.sensorMap);
+    if (Object.keys(readings).length === 0) {
       return null;
     }
 
     const cleanCity = sanitizeCityLabel(cityName);
     const cleanStation = sanitizeCityLabel(station.name);
-
     return {
-      readings: partial,
+      readings,
       stationName: cleanStation || `${cleanCity || 'Local'} Ground Station`,
       measurementTimeIso: latestUtc,
     };
@@ -366,13 +401,7 @@ export async function fetchServerAirQuality(
   const [meteoData, openAqData] = await Promise.all([
     fetchOpenMeteo(latitude, longitude, fetchImpl),
     trimmedKey
-      ? tryFetchOpenAqServerStation(
-          latitude,
-          longitude,
-          trimmedKey,
-          fetchImpl,
-          cityName,
-        )
+      ? tryFetchOpenAqServerStation(latitude, longitude, trimmedKey, fetchImpl, cityName)
       : Promise.resolve(null),
   ]);
 

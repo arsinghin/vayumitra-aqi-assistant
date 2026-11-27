@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { EvaluatorPreset, LanguageCode, UserProfile } from './types/airQuality';
 import { EVALUATOR_PRESETS, INDIAN_CITIES } from './data/indianCities';
 import { getUiCopy } from './data/i18n';
@@ -16,7 +16,7 @@ import { FollowUpAssistant } from './components/FollowUpAssistant';
 
 const INITIAL_PRESET = EVALUATOR_PRESETS[0];
 
-function VayuMitraWorkspace() {
+function VayuMitraWorkspace(): ReactNode {
   const [activePresetId, setActivePresetId] = useState<string | null>(
     INITIAL_PRESET.id,
   );
@@ -54,7 +54,9 @@ function VayuMitraWorkspace() {
   useEffect(() => {
     if (aqiData) {
       setLiveAnnouncement(
-        `Updated live air quality for ${aqiData.city.name}: Indian NAQI ${aqiData.naqi.aqi}, category ${aqiData.naqi.category}.`,
+        aqiData.naqi.hasValidReading
+          ? `Updated live air quality for ${aqiData.city.name}: Indian NAQI ${aqiData.naqi.aqi}, category ${aqiData.naqi.category}.`
+          : `Live pollutant sensors are currently unavailable for ${aqiData.city.name}.`,
       );
     }
   }, [aqiData]);
@@ -185,7 +187,7 @@ function VayuMitraWorkspace() {
               messages={messages}
               asking={asking}
               askError={askError}
-              disabled={!aqiData}
+              disabled={!aqiData || !aqiData.naqi.hasValidReading}
               copy={copy}
               onAsk={askQuestion}
             />
@@ -205,7 +207,7 @@ function VayuMitraWorkspace() {
   );
 }
 
-export default function App() {
+export default function App(): ReactNode {
   return (
     <ErrorBoundary>
       <VayuMitraWorkspace />

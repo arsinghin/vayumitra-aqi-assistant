@@ -134,12 +134,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isAllowedValue<T extends string>(
+  allowed: ReadonlySet<T>,
+  value: unknown,
+): value is T {
+  return typeof value === 'string' && (allowed as ReadonlySet<string>).has(value);
+}
+
 export function sanitizeServerText(raw: unknown, maxLength: number): string {
   if (typeof raw !== 'string') {
     return '';
   }
   return raw
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength);
@@ -226,29 +234,28 @@ export function validateStructuredAiContext(
     return { ok: false, error: 'NAQI value must be a number between 0 and 500.' };
   }
 
-  const category = typeof naqiObj.category === 'string' ? naqiObj.category : '';
-  if (!ALLOWED_NAQI_CATEGORIES.has(category as never)) {
+  const category = naqiObj.category;
+  if (!isAllowedValue(ALLOWED_NAQI_CATEGORIES, category)) {
     return { ok: false, error: 'Invalid Indian NAQI category.' };
   }
 
-  const dominantLabel =
-    typeof naqiObj.dominantLabel === 'string' &&
-    ALLOWED_DOMINANT_LABELS.has(naqiObj.dominantLabel as never)
-      ? naqiObj.dominantLabel
-      : 'PM2.5';
+  const dominantLabel = isAllowedValue(
+    ALLOWED_DOMINANT_LABELS,
+    naqiObj.dominantLabel,
+  )
+    ? naqiObj.dominantLabel
+    : 'PM2.5';
 
-  const persona = typeof profile.persona === 'string' ? profile.persona : '';
-  const commuteMode =
-    typeof profile.commuteMode === 'string' ? profile.commuteMode : '';
-  const routineFocus =
-    typeof profile.routineFocus === 'string' ? profile.routineFocus : '';
-  const language = typeof profile.language === 'string' ? profile.language : '';
+  const persona = profile.persona;
+  const commuteMode = profile.commuteMode;
+  const routineFocus = profile.routineFocus;
+  const language = profile.language;
 
   if (
-    !ALLOWED_PERSONAS.has(persona as never) ||
-    !ALLOWED_COMMUTES.has(commuteMode as never) ||
-    !ALLOWED_ROUTINES.has(routineFocus as never) ||
-    !ALLOWED_LANGUAGES.has(language as never) ||
+    !isAllowedValue(ALLOWED_PERSONAS, persona) ||
+    !isAllowedValue(ALLOWED_COMMUTES, commuteMode) ||
+    !isAllowedValue(ALLOWED_ROUTINES, routineFocus) ||
+    !isAllowedValue(ALLOWED_LANGUAGES, language) ||
     typeof profile.hasAirPurifier !== 'boolean'
   ) {
     return { ok: false, error: 'Invalid household profile parameters.' };
@@ -279,10 +286,9 @@ export function validateStructuredAiContext(
     if (!isRecord(pt)) continue;
     const hourLabel = sanitizeServerText(pt.hourLabelIst, 16);
     const ptAqi = readBoundedNumber(pt.aqi, 0, 500);
-    const ptCat =
-      typeof pt.category === 'string' && ALLOWED_NAQI_CATEGORIES.has(pt.category as never)
-        ? pt.category
-        : '';
+    const ptCat = isAllowedValue(ALLOWED_NAQI_CATEGORIES, pt.category)
+      ? pt.category
+      : '';
     if (hourLabel && ptAqi !== null && ptCat) {
       hourlyParts.push(`${hourLabel}: NAQI ${Math.round(ptAqi)} (${ptCat})`);
     }
@@ -302,11 +308,11 @@ export function validateStructuredAiContext(
       measurementTimeIst,
       hourlySummary: hourlyParts.join(', '),
       profile: {
-        persona: persona as AllowedPersona,
-        commuteMode: commuteMode as AllowedCommute,
-        routineFocus: routineFocus as AllowedRoutine,
+        persona,
+        commuteMode,
+        routineFocus,
         hasAirPurifier: profile.hasAirPurifier,
-        language: language as AllowedLanguage,
+        language,
       },
     },
   };
@@ -345,7 +351,7 @@ export function buildServerGuidancePrompt(ctx: ValidatedAiContext): string {
     '',
     'REQUIREMENTS:',
     '1. Routine Plan: Provide exactly 3 entries for Morning, Afternoon, and Evening with specific IST windows, riskLevel ("safe" | "caution" | "high_risk"), commute shifts (Metro/carpool/timing), trip-chaining tips, and quantified "whyItMatters" + "estimatedImpact".',
-    '2. Indoor Air Quality (IAQ) Action Hacks: Provide 3–4 practical Indian home steps tailored explicitly to air purifier ownership with "whyItMatters" and "estimatedImpact".',
+    '2. Indoor Air Quality (IAQ) Action Hacks: Provide 3–4 practical Indian home steps tailored explicitly to air purifier ownership (covering HEPA purifier CADR/timer scheduling when owned, or low-AQI cross-ventilation windows, door/window draft sealing, damp wet mopping over dry sweeping, and indoor air-filtering plants when not owned) with "whyItMatters" and "estimatedImpact".',
     '3. Sustainable Alternatives: Provide 3 concrete habit swaps reducing personal exposure and urban emissions, each with quantified "whyItMatters" and "estimatedImpact".',
     '4. Community / RWA Smog Bulletin: Provide a ready-to-share noticeboard summary with today’s safest outdoor window and 3 concrete neighborhood emission-reduction actions.',
     `5. Language: ${languageDirective}`,

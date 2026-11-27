@@ -3,6 +3,9 @@ import type { AirQualityData, IndianCity } from '../types/airQuality';
 import { INDIAN_CITIES, resolveCityFromCoords } from '../data/indianCities';
 import { fetchLiveAirQuality } from '../services/aqiService';
 
+const GEO_TIMEOUT_MS = 8_000;
+const GEO_MAX_AGE_MS = 5 * 60 * 1000;
+
 export interface UseAirQualityResult {
   selectedCity: IndianCity;
   aqiData: AirQualityData | null;
@@ -108,7 +111,11 @@ export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
           );
         }
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+      {
+        enableHighAccuracy: false,
+        timeout: GEO_TIMEOUT_MS,
+        maximumAge: GEO_MAX_AGE_MS,
+      },
     );
   }, []);
 

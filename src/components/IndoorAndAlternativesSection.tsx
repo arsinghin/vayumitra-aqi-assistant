@@ -1,3 +1,4 @@
+import { memo, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { AirQualityGuidance } from '../types/airQuality';
 import type { UiCopy } from '../data/i18n';
@@ -12,16 +13,17 @@ export interface IndoorAndAlternativesSectionProps {
  * Displays Indoor Air Quality (IAQ) Action Hacks tailored to air purifier status
  * alongside Sustainable Alternatives with quantified "Why & Direct Impact" metrics.
  */
-export function IndoorAndAlternativesSection({
+function IndoorAndAlternativesSectionComponent({
   guidance,
   loading,
   copy,
-}: IndoorAndAlternativesSectionProps) {
+}: IndoorAndAlternativesSectionProps): ReactNode {
   if (loading) {
     return (
       <section
         id="indoor-care"
         role="status"
+        aria-busy="true"
         aria-label="Loading indoor air quality hacks and sustainable alternatives"
         className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse"
       >
@@ -49,9 +51,9 @@ export function IndoorAndAlternativesSection({
     <section
       id="indoor-care"
       aria-label={copy.indoorSectionTitle}
+      aria-busy="false"
       className="grid grid-cols-1 lg:grid-cols-2 gap-6"
     >
-      {/* Indoor Air Quality Hacks */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h2 className="text-lg font-bold text-slate-900">
           {copy.indoorSectionTitle}
@@ -59,7 +61,10 @@ export function IndoorAndAlternativesSection({
 
         <ol className="divide-y divide-slate-100">
           {guidance.indoorHacks.map((hack, index) => (
-            <li key={`${hack.title}-${index}`} className="py-4 first:pt-1 last:pb-0 space-y-2">
+            <li
+              key={`${hack.title}-${index}`}
+              className="py-4 first:pt-1 last:pb-0 space-y-2"
+            >
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="text-sm font-bold text-slate-900">
                   {String(index + 1).padStart(2, '0')}. {hack.title}
@@ -68,9 +73,7 @@ export function IndoorAndAlternativesSection({
                   {hack.timing}
                 </span>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                {hack.action}
-              </p>
+              <p className="text-sm text-slate-600 leading-relaxed">{hack.action}</p>
               <div className="text-xs text-slate-600 pt-1">
                 <span className="font-semibold text-teal-800">
                   {copy.whyAndImpactLabel}:{' '}
@@ -92,7 +95,6 @@ export function IndoorAndAlternativesSection({
         </ol>
       </div>
 
-      {/* Sustainable Alternatives */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h2 className="text-lg font-bold text-slate-900">
           {copy.alternativesSectionTitle}
@@ -100,7 +102,10 @@ export function IndoorAndAlternativesSection({
 
         <ul className="divide-y divide-slate-100">
           {guidance.sustainableAlternatives.map((alt, index) => (
-            <li key={`${alt.cleanerSwap}-${index}`} className="py-4 first:pt-1 last:pb-0 space-y-2">
+            <li
+              key={`${alt.cleanerSwap}-${index}`}
+              className="py-4 first:pt-1 last:pb-0 space-y-2"
+            >
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-slate-500 line-through decoration-slate-400">
                   {alt.currentHabit}
@@ -109,9 +114,7 @@ export function IndoorAndAlternativesSection({
                   className="w-4 h-4 text-teal-700 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="font-bold text-slate-900">
-                  {alt.cleanerSwap}
-                </span>
+                <span className="font-bold text-slate-900">{alt.cleanerSwap}</span>
               </div>
 
               <p className="text-xs text-slate-600 leading-relaxed">
@@ -131,3 +134,7 @@ export function IndoorAndAlternativesSection({
     </section>
   );
 }
+
+export const IndoorAndAlternativesSection = memo(
+  IndoorAndAlternativesSectionComponent,
+);

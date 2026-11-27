@@ -71,6 +71,7 @@ export interface PollutantSubIndex {
 
 export interface NaqiResult {
   aqi: number;
+  hasValidReading: boolean;
   category: NaqiCategory;
   dominantPollutant: PollutantKey;
   dominantLabel: string;

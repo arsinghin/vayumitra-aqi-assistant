@@ -10,13 +10,23 @@ import type {
 } from '../types/airQuality';
 import {
   buildRecommendationCacheKey,
+  DEFAULT_MAX_INPUT_LENGTH,
   formatIstTimestamp,
   sanitizeUserInput,
 } from '../utils/formatters';
-import { fetchSafeJson } from '../utils/safeFetchJson';
+import { fetchSafeJson, ServiceError } from '../utils/safeFetchJson';
 
 export const RECOMMENDATION_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_CACHE_ENTRIES = 50;
+const MAX_CITY_NAME_LEN = 80;
+const MAX_STATE_NAME_LEN = 60;
+const HOURLY_CONTEXT_LIMIT = 12;
+const MIN_QUESTION_LEN = 3;
+const MAX_ROUTINE_ITEMS = 3;
+const MAX_INDOOR_HACKS = 5;
+const MAX_SUSTAINABLE_ALTS = 4;
+const API_RECOMMENDATIONS_PATH = '/api/recommendations';
+const API_ASK_PATH = '/api/ask';
 
 interface RecommendationCacheEntry {
   data: AirQualityGuidance;
@@ -29,12 +39,32 @@ export function clearRecommendationCache(): void {
   recommendationCache.clear();
 }
 
+function getFreshRecommendationCache(
+  key: string,
+  now: number,
+): AirQualityGuidance | null {
+  const hit = recommendationCache.get(key);
+  if (!hit) {
+    return null;
+  }
+  if (hit.expiresAt <= now) {
+    recommendationCache.delete(key);
+    return null;
+  }
+  // Refresh LRU recency on hit
+  recommendationCache.delete(key);
+  recommendationCache.set(key, hit);
+  return { ...hit.data, fromCache: true };
+}
+
 function setBoundedRecommendationCache(
   key: string,
   value: AirQualityGuidance,
   now = Date.now(),
 ): void {
-  if (!recommendationCache.has(key) && recommendationCache.size >= MAX_CACHE_ENTRIES) {
+  if (recommendationCache.has(key)) {
+    recommendationCache.delete(key);
+  } else if (recommendationCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = recommendationCache.keys().next().value;
     if (oldestKey !== undefined) {
       recommendationCache.delete(oldestKey);
@@ -57,15 +87,7 @@ export function getCachedRecommendation(
     profile,
     aqiData.naqi.aqi,
   );
-  const hit = recommendationCache.get(key);
-  if (!hit) {
-    return null;
-  }
-  if (hit.expiresAt <= now) {
-    recommendationCache.delete(key);
-    return null;
-  }
-  return { ...hit.data, fromCache: true };
+  return getFreshRecommendationCache(key, now);
 }
 
 export interface StructuredAiContextPayload {
@@ -96,15 +118,15 @@ export interface StructuredAiContextPayload {
 
 /**
  * Builds the strictly structured telemetry payload sent to the server.
- * All Gemini prompt construction happens exclusively on the backend.
+ * All AI prompt construction happens exclusively on the backend.
  */
 export function buildStructuredContextPayload(
   aqiData: AirQualityData,
 ): StructuredAiContextPayload {
   return {
     city: {
-      name: sanitizeUserInput(aqiData.city.name, 80),
-      state: sanitizeUserInput(aqiData.city.state, 60),
+      name: sanitizeUserInput(aqiData.city.name, MAX_CITY_NAME_LEN),
+      state: sanitizeUserInput(aqiData.city.state, MAX_STATE_NAME_LEN),
     },
     readings: {
       pm25: aqiData.readings.pm25,
@@ -120,7 +142,7 @@ export function buildStructuredContextPayload(
     },
     source: aqiData.source,
     measurementTimeIst: formatIstTimestamp(aqiData.measurementTimeIso),
-    hourlyForecast: aqiData.hourlyForecast.slice(0, 12).map((pt) => ({
+    hourlyForecast: aqiData.hourlyForecast.slice(0, HOURLY_CONTEXT_LIMIT).map((pt) => ({
       hourLabelIst: pt.hourLabelIst,
       aqi: pt.aqi,
       category: pt.category,
@@ -157,53 +179,19 @@ function normalizePeriod(
   if (val === 'Morning' || val === 'Afternoon' || val === 'Evening') {
     return val;
   }
-  const fallbackOrder: Array<'Morning' | 'Afternoon' | 'Evening'> = [
+  const fallbackOrder: ReadonlyArray<'Morning' | 'Afternoon' | 'Evening'> = [
     'Morning',
     'Afternoon',
     'Evening',
   ];
-  return fallbackOrder[index % 3];
+  return fallbackOrder[index % fallbackOrder.length];
 }
 
-/**
- * Safely parses and validates structured JSON returned by Gemini.
- * Handles markdown code fences and rejects malformed payloads gracefully with clear errors.
- */
-export function parseGuidanceJson(rawText: string): AirQualityGuidance {
-  if (!rawText || typeof rawText !== 'string') {
-    throw new Error('Received empty response from AI guidance engine.');
-  }
-
-  const cleaned = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    throw new Error('Malformed JSON received from AI guidance engine.');
-  }
-
-  if (!isRecord(parsed)) {
-    throw new Error('AI guidance payload must be a JSON object.');
-  }
-
-  const executiveSummary = readString(parsed, 'executiveSummary');
-  if (!executiveSummary) {
-    throw new Error('AI guidance response is missing required executiveSummary.');
-  }
-
-  const rawRoutine = Array.isArray(parsed.routinePlan) ? parsed.routinePlan : [];
-  if (rawRoutine.length === 0) {
-    throw new Error('AI guidance response is missing required routinePlan entries.');
-  }
-
-  const routinePlan: RoutineWindowGuidance[] = rawRoutine
+function parseRoutinePlan(raw: unknown): RoutineWindowGuidance[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return list
     .filter(isRecord)
-    .slice(0, 3)
+    .slice(0, MAX_ROUTINE_ITEMS)
     .map((item, idx) => ({
       period: normalizePeriod(item.period, idx),
       timeWindow: readString(item, 'timeWindow', 'Flexible IST window'),
@@ -216,11 +204,13 @@ export function parseGuidanceJson(rawText: string): AirQualityGuidance {
       whyItMatters: readString(item, 'whyItMatters', ''),
       estimatedImpact: readString(item, 'estimatedImpact', ''),
     }));
+}
 
-  const rawIndoor = Array.isArray(parsed.indoorHacks) ? parsed.indoorHacks : [];
-  const indoorHacks: IndoorHack[] = rawIndoor
+function parseIndoorHacks(raw: unknown): IndoorHack[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return list
     .filter(isRecord)
-    .slice(0, 5)
+    .slice(0, MAX_INDOOR_HACKS)
     .map((item) => ({
       title: readString(item, 'title', 'Indoor Air Protection'),
       action: readString(item, 'action', ''),
@@ -228,51 +218,141 @@ export function parseGuidanceJson(rawText: string): AirQualityGuidance {
       whyItMatters: readString(item, 'whyItMatters', ''),
       estimatedImpact: readString(item, 'estimatedImpact', ''),
     }));
+}
 
-  const rawAlts = Array.isArray(parsed.sustainableAlternatives)
-    ? parsed.sustainableAlternatives
-    : [];
-  const sustainableAlternatives: SustainableAlternative[] = rawAlts
+function parseSustainableAlternatives(raw: unknown): SustainableAlternative[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return list
     .filter(isRecord)
-    .slice(0, 4)
+    .slice(0, MAX_SUSTAINABLE_ALTS)
     .map((item) => ({
       currentHabit: readString(item, 'currentHabit', ''),
       cleanerSwap: readString(item, 'cleanerSwap', ''),
       whyItMatters: readString(item, 'whyItMatters', ''),
       estimatedImpact: readString(item, 'estimatedImpact', ''),
     }));
+}
 
-  const rawBulletin = isRecord(parsed.communityBulletin)
-    ? parsed.communityBulletin
-    : {};
-  const rawActions = Array.isArray(rawBulletin.communityActions)
-    ? rawBulletin.communityActions.filter(
+function parseCommunityBulletin(
+  raw: unknown,
+  executiveSummary: string,
+): CommunityBulletin {
+  const obj = isRecord(raw) ? raw : {};
+  const title = readString(obj, 'title', 'Neighborhood Air Quality Bulletin');
+  const communityActions = Array.isArray(obj.communityActions)
+    ? obj.communityActions.filter(
         (a): a is string => typeof a === 'string' && a.trim().length > 0,
       )
     : [];
 
-  const communityBulletin: CommunityBulletin = {
-    title: readString(rawBulletin, 'title', 'Neighborhood Air Quality Bulletin'),
-    safeWindowSummary: readString(rawBulletin, 'safeWindowSummary', ''),
-    advisorySummary: readString(rawBulletin, 'advisorySummary', executiveSummary),
-    communityActions: rawActions,
-    shareText: readString(
-      rawBulletin,
-      'shareText',
-      `${readString(rawBulletin, 'title', 'Neighborhood Air Quality Bulletin')}\n${executiveSummary}`,
-    ),
+  return {
+    title,
+    safeWindowSummary: readString(obj, 'safeWindowSummary', ''),
+    advisorySummary: readString(obj, 'advisorySummary', executiveSummary),
+    communityActions,
+    shareText: readString(obj, 'shareText', `${title}\n${executiveSummary}`),
   };
+}
+
+/**
+ * Safely parses and validates structured JSON returned by the AI guidance engine.
+ * Throws typed ServiceError instances for empty, malformed, or incomplete payloads.
+ */
+export function parseGuidanceJson(rawText: string): AirQualityGuidance {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new ServiceError(
+      'Received empty response from AI guidance engine.',
+      'INVALID_JSON',
+      { retryable: true },
+    );
+  }
+
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new ServiceError(
+      'Malformed JSON received from AI guidance engine.',
+      'INVALID_JSON',
+      { retryable: true },
+    );
+  }
+
+  if (!isRecord(parsed)) {
+    throw new ServiceError(
+      'AI guidance payload must be a JSON object.',
+      'VALIDATION_ERROR',
+      { retryable: true },
+    );
+  }
+
+  const executiveSummary = readString(parsed, 'executiveSummary');
+  if (!executiveSummary) {
+    throw new ServiceError(
+      'AI guidance response is missing required executiveSummary.',
+      'VALIDATION_ERROR',
+      { retryable: true },
+    );
+  }
+
+  const routinePlan = parseRoutinePlan(parsed.routinePlan);
+  if (routinePlan.length === 0) {
+    throw new ServiceError(
+      'AI guidance response is missing required routinePlan entries.',
+      'VALIDATION_ERROR',
+      { retryable: true },
+    );
+  }
 
   return {
     executiveSummary,
     healthAlertNote: readString(parsed, 'healthAlertNote', ''),
     routinePlan,
-    indoorHacks,
-    sustainableAlternatives,
-    communityBulletin,
+    indoorHacks: parseIndoorHacks(parsed.indoorHacks),
+    sustainableAlternatives: parseSustainableAlternatives(
+      parsed.sustainableAlternatives,
+    ),
+    communityBulletin: parseCommunityBulletin(
+      parsed.communityBulletin,
+      executiveSummary,
+    ),
     generatedAtIso: new Date().toISOString(),
     fromCache: false,
   };
+}
+
+function validateRecommendationsEnvelope(parsed: unknown): string {
+  if (!isRecord(parsed)) {
+    throw new ServiceError(
+      'Guidance service returned an invalid payload.',
+      'VALIDATION_ERROR',
+      { retryable: true },
+    );
+  }
+  if (typeof parsed.rawJson === 'string') {
+    return parsed.rawJson;
+  }
+  if (parsed.guidance !== undefined) {
+    return JSON.stringify(parsed.guidance);
+  }
+  return '{}';
+}
+
+function validateAskEnvelope(parsed: unknown): string {
+  if (isRecord(parsed) && typeof parsed.answer === 'string' && parsed.answer.trim().length > 0) {
+    return parsed.answer.trim();
+  }
+  throw new ServiceError(
+    'Assistant returned an empty response. Please try again.',
+    'VALIDATION_ERROR',
+    { retryable: true },
+  );
 }
 
 export interface GeminiRequestOptions {
@@ -282,8 +362,8 @@ export interface GeminiRequestOptions {
 }
 
 /**
- * Fetches structured actionable guidance via the server-side Gemini endpoint (/api/recommendations)
- * sending strictly structured telemetry + household profile (never raw prompt strings).
+ * Fetches structured actionable guidance via the server-side /api/recommendations
+ * endpoint using strictly structured telemetry + household profile.
  */
 export async function generateAirQualityGuidance(
   aqiData: AirQualityData,
@@ -291,7 +371,6 @@ export async function generateAirQualityGuidance(
   options: GeminiRequestOptions = {},
 ): Promise<AirQualityGuidance> {
   const { signal, forceRefresh = false, fetchImpl = fetch } = options;
-
   const now = Date.now();
   const cacheKey = buildRecommendationCacheKey(
     aqiData.city.id,
@@ -301,19 +380,14 @@ export async function generateAirQualityGuidance(
   );
 
   if (!forceRefresh) {
-    const cached = recommendationCache.get(cacheKey);
-    if (cached && cached.expiresAt > now) {
-      return { ...cached.data, fromCache: true };
-    }
+    const cached = getFreshRecommendationCache(cacheKey, now);
     if (cached) {
-      recommendationCache.delete(cacheKey);
+      return cached;
     }
   }
 
-  const context = buildStructuredContextPayload(aqiData);
-
-  const data = await fetchSafeJson<{ rawJson?: string; guidance?: unknown }>(
-    '/api/recommendations',
+  const rawJson = await fetchSafeJson<string>(
+    API_RECOMMENDATIONS_PATH,
     {
       method: 'POST',
       headers: {
@@ -321,7 +395,7 @@ export async function generateAirQualityGuidance(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        context,
+        context: buildStructuredContextPayload(aqiData),
         profile,
       }),
     },
@@ -330,13 +404,9 @@ export async function generateAirQualityGuidance(
       signal,
       retryOnHtml: true,
       serviceLabel: 'Guidance service',
+      validate: validateRecommendationsEnvelope,
     },
   );
-
-  const rawJson =
-    typeof data?.rawJson === 'string'
-      ? data.rawJson
-      : JSON.stringify(data?.guidance ?? {});
 
   const validated = parseGuidanceJson(rawJson);
   setBoundedRecommendationCache(cacheKey, validated, now);
@@ -354,16 +424,18 @@ export async function askAirQualityFollowUp(
   options: Pick<GeminiRequestOptions, 'signal' | 'fetchImpl'> = {},
 ): Promise<string> {
   const { signal, fetchImpl = fetch } = options;
-  const sanitized = sanitizeUserInput(rawQuestion, 300);
+  const sanitized = sanitizeUserInput(rawQuestion, DEFAULT_MAX_INPUT_LENGTH);
 
-  if (sanitized.length < 3) {
-    throw new Error('Please enter a question with at least 3 characters.');
+  if (sanitized.length < MIN_QUESTION_LEN) {
+    throw new ServiceError(
+      `Please enter a question with at least ${MIN_QUESTION_LEN} characters.`,
+      'VALIDATION_ERROR',
+      { retryable: false },
+    );
   }
 
-  const context = buildStructuredContextPayload(aqiData);
-
-  const payload = await fetchSafeJson<{ answer?: string }>(
-    '/api/ask',
+  return fetchSafeJson<string>(
+    API_ASK_PATH,
     {
       method: 'POST',
       headers: {
@@ -371,7 +443,7 @@ export async function askAirQualityFollowUp(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        context,
+        context: buildStructuredContextPayload(aqiData),
         profile,
         question: sanitized,
       }),
@@ -381,12 +453,7 @@ export async function askAirQualityFollowUp(
       signal,
       retryOnHtml: true,
       serviceLabel: 'Assistant service',
+      validate: validateAskEnvelope,
     },
   );
-
-  if (typeof payload?.answer !== 'string' || payload.answer.trim().length === 0) {
-    throw new Error('Assistant returned an empty response. Please try again.');
-  }
-
-  return payload.answer.trim();
 }

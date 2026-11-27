@@ -1,3 +1,4 @@
+import { memo, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { UiCopy } from '../data/i18n';
 
@@ -11,7 +12,7 @@ export interface HeaderProps {
  * Top navigation header adhering strictly to a clean 3-zone contract:
  * Brand wordmark — 4 concise single-line section links — 1 primary action button.
  */
-export function Header({ copy, refreshing, onRefresh }: HeaderProps) {
+function HeaderComponent({ copy, refreshing, onRefresh }: HeaderProps): ReactNode {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
@@ -57,6 +58,7 @@ export function Header({ copy, refreshing, onRefresh }: HeaderProps) {
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
+            aria-busy={refreshing}
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw
@@ -70,3 +72,5 @@ export function Header({ copy, refreshing, onRefresh }: HeaderProps) {
     </header>
   );
 }
+
+export const Header = memo(HeaderComponent);

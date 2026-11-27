@@ -1,3 +1,4 @@
+import { memo, type ReactNode } from 'react';
 import type { EvaluatorPreset, LanguageCode } from '../types/airQuality';
 import type { UiCopy } from '../data/i18n';
 
@@ -14,14 +15,14 @@ export interface EvaluatorPresetsBarProps {
  * Top workspace bar containing the 4 one-click Evaluator Sample Scenarios and
  * the bilingual English / Hindi segmented switch.
  */
-export function EvaluatorPresetsBar({
+function EvaluatorPresetsBarComponent({
   presets,
   activePresetId,
   language,
   copy,
   onSelectPreset,
   onLanguageChange,
-}: EvaluatorPresetsBarProps) {
+}: EvaluatorPresetsBarProps): ReactNode {
   return (
     <section
       aria-label={copy.presetsHeading}
@@ -131,3 +132,5 @@ export function EvaluatorPresetsBar({
     </section>
   );
 }
+
+export const EvaluatorPresetsBar = memo(EvaluatorPresetsBarComponent);
