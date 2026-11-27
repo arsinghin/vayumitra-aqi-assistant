@@ -29,16 +29,16 @@ VayuMitra is a production-grade, accessible React + TypeScript web application b
 ## Deploying to Vercel
 
 1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`). `vercel.json` routes `/api/*` directly to Serverless Functions and all non-API routes to `/index.html`.
-2. In **Vercel Project Settings → Environment Variables**, add **server-only** keys (do **not** prefix with `VITE_`):
-   - `GEMINI_API_KEY` (required) — Google Gemini API key (Tier 1 primary)
-   - `OPENROUTER_API_KEY` (optional) — OpenRouter API key for NVIDIA Nemotron 3 Ultra (Tier 2 fallback; optional `OPENROUTER_MODEL` override)
-   - `NVIDIA_NIM_API_KEY` (optional) — NVIDIA NIM API key for NVIDIA Nemotron 3 Ultra (Tier 3 fallback; optional `NVIDIA_NIM_MODEL` override)
+2. In **Vercel Project Settings → Environment Variables**, add **at least one** server-only AI provider key (do **not** prefix with `VITE_`; unconfigured tiers are skipped automatically):
+   - `GEMINI_API_KEY` — Google Gemini API key (Tier 1 primary)
+   - `OPENROUTER_API_KEY` — OpenRouter API key for NVIDIA Nemotron 3 Ultra (Tier 2; optional `OPENROUTER_MODEL` override)
+   - `NVIDIA_NIM_API_KEY` (or `NVIDIA_API_KEY`) — NVIDIA NIM API key for NVIDIA Nemotron 3 Ultra (Tier 3; optional `NVIDIA_NIM_MODEL` override)
    - `OPENAQ_API_KEY` (optional) — OpenAQ v3 API key for ground-station readings
 3. Deploy! All credentials remain strictly inside Vercel Serverless Functions and never appear in the browser bundle.
 
 ## Local Development & Testing
 
-1. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` (plus optional `OPENROUTER_API_KEY`, `NVIDIA_NIM_API_KEY`, and `OPENAQ_API_KEY`).
+1. Copy `.env.example` to `.env` and set at least one of `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_NIM_API_KEY` (plus optional `OPENAQ_API_KEY`).
 2. Install dependencies: `npm install`
 3. Start local full-stack server on port 3000: `npm run dev`
 4. Run Vitest unit test suite: `npm test`

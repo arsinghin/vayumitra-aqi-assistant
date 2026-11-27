@@ -431,15 +431,35 @@ export function extractValidatedGuidanceJson(rawText: string): string {
   return JSON.stringify(parsed);
 }
 
+const NO_AI_PROVIDER_ERROR_PREFIX = 'NO_AI_PROVIDER_CONFIGURED:';
+
+function isConfiguredSecret(
+  value: string | undefined,
+  placeholders: readonly string[] = [],
+): boolean {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return false;
+  }
+  return !placeholders.includes(trimmed);
+}
+
 /**
- * Determines whether an upstream AI error is a quota limit or transient outage
- * eligible to cascade to the next fallback provider (OpenRouter -> NVIDIA NIM).
+ * Determines whether an upstream AI error is eligible to cascade to the next
+ * configured fallback provider (OpenRouter -> NVIDIA NIM), covering quota limits,
+ * transient outages, and invalid/unauthorized provider keys (401/403).
  */
 export function isFallbackEligibleError(err: unknown): boolean {
   const raw = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   const lower = raw.toLowerCase();
 
   return (
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthorized') ||
+    lower.includes('not configured') ||
     lower.includes('429') ||
     lower.includes('resource_exhausted') ||
     lower.includes('quota') ||
@@ -463,9 +483,9 @@ export function isFallbackEligibleError(err: unknown): boolean {
 
 function createGeminiClient(env: AiProviderEnv): GoogleGenAI {
   const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  if (!isConfiguredSecret(apiKey, ['MY_GEMINI_API_KEY']) || !apiKey) {
     throw new Error(
-      'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets or Vercel Environment Variables.',
+      'GEMINI_API_KEY is not configured on the server.',
     );
   }
   return new GoogleGenAI({
@@ -763,8 +783,9 @@ async function invokeGeminiPrimary(params: {
  *   2. Fallback 1: OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free, fast non-thinking mode)
  *   3. Fallback 2: NVIDIA NIM (nvidia/nemotron-3-ultra-550b-a55b, fast non-thinking mode)
  *
- * Failover activates strictly on quota limits (429 / RESOURCE_EXHAUSTED) and
- * transient outages (5xx, timeouts, network errors, malformed upstream output).
+ * Unconfigured provider tiers are skipped automatically so deployments with only
+ * OPENROUTER_API_KEY or NVIDIA_NIM_API_KEY work immediately. Configured tiers
+ * cascade on quota limits (429), auth errors (401/403), and transient outages (5xx/timeouts).
  */
 async function executeWithFallbackChain(params: {
   prompt: string;
@@ -776,27 +797,43 @@ async function executeWithFallbackChain(params: {
   const env: AiProviderEnv = options?.env ?? process.env;
   const fetchImpl = options?.fetchImpl ?? fetch;
 
+  const hasGemini =
+    Boolean(options?.geminiInvoker) ||
+    isConfiguredSecret(env.GEMINI_API_KEY, ['MY_GEMINI_API_KEY']);
+  const openRouterKey = isConfiguredSecret(env.OPENROUTER_API_KEY)
+    ? env.OPENROUTER_API_KEY?.trim()
+    : undefined;
+  const nvidiaNimKey = isConfiguredSecret(env.NVIDIA_NIM_API_KEY)
+    ? env.NVIDIA_NIM_API_KEY?.trim()
+    : isConfiguredSecret(env.NVIDIA_API_KEY)
+      ? env.NVIDIA_API_KEY?.trim()
+      : undefined;
+
+  let attemptedProviders = 0;
   let lastError: unknown;
 
-  // Tier 1: Gemini Primary
-  try {
-    return await invokeGeminiPrimary({
-      prompt,
-      systemInstruction,
-      expectJson,
-      env,
-      geminiInvoker: options?.geminiInvoker,
-    });
-  } catch (err) {
-    lastError = err;
-    if (!isFallbackEligibleError(err)) {
-      throw err;
+  // Tier 1: Gemini Primary (only invoked when GEMINI_API_KEY or test invoker is present)
+  if (hasGemini) {
+    attemptedProviders += 1;
+    try {
+      return await invokeGeminiPrimary({
+        prompt,
+        systemInstruction,
+        expectJson,
+        env,
+        geminiInvoker: options?.geminiInvoker,
+      });
+    } catch (err) {
+      lastError = err;
+      if (!isFallbackEligibleError(err) || (!openRouterKey && !nvidiaNimKey)) {
+        throw err;
+      }
     }
   }
 
   // Tier 2: OpenRouter — NVIDIA Nemotron 3 Ultra (default :free, fast non-thinking mode)
-  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
+    attemptedProviders += 1;
     const openRouterModel =
       env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
     const referer =
@@ -823,21 +860,15 @@ async function executeWithFallbackChain(params: {
       });
     } catch (err) {
       lastError = err;
-      if (!isFallbackEligibleError(err)) {
-        const nimKeyPresent = Boolean(
-          env.NVIDIA_NIM_API_KEY?.trim() || env.NVIDIA_API_KEY?.trim(),
-        );
-        if (!nimKeyPresent) {
-          throw err;
-        }
+      if (!isFallbackEligibleError(err) || !nvidiaNimKey) {
+        throw err;
       }
     }
   }
 
   // Tier 3: NVIDIA NIM — NVIDIA Nemotron 3 Ultra (fast non-thinking mode)
-  const nvidiaNimKey =
-    env.NVIDIA_NIM_API_KEY?.trim() || env.NVIDIA_API_KEY?.trim();
   if (nvidiaNimKey) {
+    attemptedProviders += 1;
     const nvidiaNimModel =
       env.NVIDIA_NIM_MODEL?.trim() || DEFAULT_NVIDIA_NIM_MODEL;
     return await callOpenAiCompatibleProvider({
@@ -855,13 +886,29 @@ async function executeWithFallbackChain(params: {
     });
   }
 
+  if (attemptedProviders === 0) {
+    throw new Error(
+      `${NO_AI_PROVIDER_ERROR_PREFIX} No AI provider API key is configured on the server. Add at least one of GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY in Vercel Environment Variables or Settings > Secrets.`,
+    );
+  }
+
   throw lastError;
 }
 
 function formatAiErrorMessage(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : 'Unexpected AI service error.';
+  if (raw.startsWith(NO_AI_PROVIDER_ERROR_PREFIX)) {
+    return {
+      status: 503,
+      message: raw.slice(NO_AI_PROVIDER_ERROR_PREFIX.length).trim(),
+    };
+  }
   if (raw.includes('GEMINI_API_KEY is not configured')) {
-    return { status: 503, message: raw };
+    return {
+      status: 503,
+      message:
+        'No AI provider API key is configured on the server. Add at least one of GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY in Vercel Environment Variables or Settings > Secrets.',
+    };
   }
   if (
     raw.includes('API_KEY_INVALID') ||

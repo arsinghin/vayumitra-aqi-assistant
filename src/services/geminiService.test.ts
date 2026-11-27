@@ -556,4 +556,116 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     expect(result.status).toBe(200);
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+
+  it('skips Gemini and OpenRouter cleanly when only NVIDIA_NIM_API_KEY is configured', async () => {
+    const calledUrls: string[] = [];
+    const mockFetch = vi.fn(async (url: RequestInfo | URL) => {
+      calledUrls.push(String(url));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: VALID_GUIDANCE_JSON } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const result = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { NVIDIA_NIM_API_KEY: 'nvapi-only-key' },
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(calledUrls).toEqual(['https://integrate.api.nvidia.com/v1/chat/completions']);
+    expect(String(result.body.rawJson)).toContain('Delhi air is Very Poor');
+  });
+
+  it('skips Gemini cleanly when only OPENROUTER_API_KEY is configured and cascades on 401/403 auth failures', async () => {
+    const calledUrls: string[] = [];
+    const openRouterOnlyFetch = vi.fn(async (url: RequestInfo | URL) => {
+      calledUrls.push(String(url));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: VALID_GUIDANCE_JSON } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const orResult = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: {
+          GEMINI_API_KEY: 'MY_GEMINI_API_KEY',
+          OPENROUTER_API_KEY: 'or-only-key',
+        },
+        fetchImpl: openRouterOnlyFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(orResult.status).toBe(200);
+    expect(calledUrls).toEqual(['https://openrouter.ai/api/v1/chat/completions']);
+
+    // Gemini 403 -> OpenRouter 401 -> NVIDIA NIM 200
+    const cascadeUrls: string[] = [];
+    const cascadeFetch = vi.fn(async (url: RequestInfo | URL) => {
+      const target = String(url);
+      cascadeUrls.push(target);
+      if (target.includes('openrouter.ai')) {
+        return new Response(JSON.stringify({ error: { message: '401 Unauthorized' } }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: VALID_GUIDANCE_JSON } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const authCascadeResult = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: {
+          OPENROUTER_API_KEY: 'revoked-or-key',
+          NVIDIA_NIM_API_KEY: 'healthy-nim-key',
+        },
+        fetchImpl: cascadeFetch as unknown as typeof fetch,
+        geminiInvoker: async () => {
+          throw new Error('403 API_KEY_INVALID');
+        },
+      },
+    );
+
+    expect(authCascadeResult.status).toBe(200);
+    expect(cascadeUrls).toEqual([
+      'https://openrouter.ai/api/v1/chat/completions',
+      'https://integrate.api.nvidia.com/v1/chat/completions',
+    ]);
+  });
+
+  it('returns 503 listing all 3 supported keys when no AI provider key is configured', async () => {
+    const result = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        env: { GEMINI_API_KEY: 'MY_GEMINI_API_KEY' },
+      },
+    );
+
+    expect(result.status).toBe(503);
+    const errMsg = String(result.body.error);
+    expect(errMsg).toContain('GEMINI_API_KEY');
+    expect(errMsg).toContain('OPENROUTER_API_KEY');
+    expect(errMsg).toContain('NVIDIA_NIM_API_KEY');
+  });
 });
