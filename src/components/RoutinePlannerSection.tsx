@@ -1,28 +1,49 @@
 import { memo, type ReactNode } from 'react';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
-import type { AirQualityGuidance } from '../types/airQuality';
+import type {
+  AirQualityData,
+  AirQualityGuidance,
+  IndianCity,
+  UserProfile,
+} from '../types/airQuality';
 import type { UiCopy } from '../data/i18n';
+import { ActionPlanReadyCard } from './ActionPlanReadyCard';
 import { RoutineWindowCard } from './RoutineWindowCard';
 
 const SKELETON_PERIOD_CARDS = 3;
 
 export interface RoutinePlannerSectionProps {
+  selectedCity: IndianCity;
+  aqiData: AirQualityData | null;
+  aqiLoading: boolean;
+  aqiError: string | null;
+  profile: UserProfile;
   guidance: AirQualityGuidance | null;
   loading: boolean;
   error: string | null;
+  canGenerate: boolean;
   copy: UiCopy;
+  onGenerate: () => void;
   onRetry: () => void;
 }
 
 /**
- * Displays the AI-generated executive summary and Morning / Afternoon / Evening
- * low-emission routine guidance cards with accessible loading & error states.
+ * Displays the on-demand Action Plan prompt before generation, or the
+ * AI-generated executive summary and Morning / Afternoon / Evening cards
+ * with accessible loading and error states once requested by the user.
  */
 function RoutinePlannerSectionComponent({
+  selectedCity,
+  aqiData,
+  aqiLoading,
+  aqiError,
+  profile,
   guidance,
   loading,
   error,
+  canGenerate,
   copy,
+  onGenerate,
   onRetry,
 }: RoutinePlannerSectionProps): ReactNode {
   return (
@@ -88,6 +109,19 @@ function RoutinePlannerSectionComponent({
             <span>{copy.retryBtn}</span>
           </button>
         </div>
+      )}
+
+      {!loading && !error && !guidance && (
+        <ActionPlanReadyCard
+          selectedCity={selectedCity}
+          aqiData={aqiData}
+          aqiLoading={aqiLoading}
+          aqiError={aqiError}
+          profile={profile}
+          canGenerate={canGenerate}
+          copy={copy}
+          onGenerate={onGenerate}
+        />
       )}
 
       {!loading && !error && guidance && (

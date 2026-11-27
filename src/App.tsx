@@ -42,12 +42,14 @@ function VayuMitraWorkspace(): ReactNode {
     guidance,
     loading: guidanceLoading,
     error: guidanceError,
+    canGenerate,
+    generatePlan,
     regenerate,
     messages,
     asking,
     askError,
     askQuestion,
-  } = useRecommendations(aqiData, profile);
+  } = useRecommendations(selectedCity.id, aqiData, aqiLoading, profile);
 
   const copy = getUiCopy(profile.language);
 
@@ -145,14 +147,16 @@ function VayuMitraWorkspace(): ReactNode {
               locating={locating}
               geoError={geoError}
               generating={guidanceLoading}
+              canGenerate={canGenerate}
+              hasPlan={guidance !== null}
               onSelectCity={handleSelectCity}
               onDetectLocation={detectLocation}
               onUpdateProfile={handleUpdateProfile}
-              onForceRegenerate={regenerate}
+              onTriggerPlan={guidance ? regenerate : generatePlan}
             />
           </div>
 
-          {/* Right Workspace: Live NAQI Telemetry & Gemini Action Plan */}
+          {/* Right Workspace: Live NAQI Telemetry & On-Demand AI Action Plan */}
           <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
             <AirQualityHero
               aqiData={aqiData}
@@ -164,22 +168,29 @@ function VayuMitraWorkspace(): ReactNode {
             />
 
             <RoutinePlannerSection
+              selectedCity={selectedCity}
+              aqiData={aqiData}
+              aqiLoading={aqiLoading}
+              aqiError={aqiError}
+              profile={profile}
               guidance={guidance}
-              loading={guidanceLoading || (aqiLoading && !aqiData)}
+              loading={guidanceLoading}
               error={guidanceError}
+              canGenerate={canGenerate}
               copy={copy}
+              onGenerate={generatePlan}
               onRetry={regenerate}
             />
 
             <IndoorAndAlternativesSection
               guidance={guidance}
-              loading={guidanceLoading || (aqiLoading && !aqiData)}
+              loading={guidanceLoading}
               copy={copy}
             />
 
             <CommunityBulletinCard
               bulletin={guidance?.communityBulletin ?? null}
-              loading={guidanceLoading || (aqiLoading && !aqiData)}
+              loading={guidanceLoading}
               copy={copy}
             />
 
@@ -187,7 +198,7 @@ function VayuMitraWorkspace(): ReactNode {
               messages={messages}
               asking={asking}
               askError={askError}
-              disabled={!aqiData || !aqiData.naqi.hasValidReading}
+              disabled={!canGenerate}
               copy={copy}
               onAsk={askQuestion}
             />

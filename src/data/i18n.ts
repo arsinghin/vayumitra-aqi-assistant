@@ -32,7 +32,13 @@ export interface UiCopy {
   purifierYes: string;
   purifierNo: string;
   generatePlanBtn: string;
+  regeneratePlanBtn: string;
   generatingPlan: string;
+  actionPlanReadyTitle: string;
+  actionPlanReadyBody: string;
+  actionPlanWaitingAqi: string;
+  actionPlanSensorOffline: string;
+  actionPlanAqiUnavailable: string;
   naqiLabel: string;
   dominantPollutant: string;
   dataSourceLabel: string;
@@ -94,8 +100,18 @@ const COPY_EN: UiCopy = {
   purifierLabel: 'Home Air Purifier',
   purifierYes: 'Has Air Purifier',
   purifierNo: 'No Air Purifier',
-  generatePlanBtn: 'Update Action Plan',
+  generatePlanBtn: 'Generate Action Plan',
+  regeneratePlanBtn: 'Regenerate Action Plan',
   generatingPlan: 'Generating Plan…',
+  actionPlanReadyTitle: 'Personalized Action Plan',
+  actionPlanReadyBody:
+    'Live air quality data is loaded above. Click below whenever you want VayuMitra to generate a tailored daily routine, indoor air care plan, and community bulletin for this location and household profile.',
+  actionPlanWaitingAqi:
+    'Loading live air quality readings for this location before enabling plan generation…',
+  actionPlanSensorOffline:
+    'Live pollutant sensors are currently offline for this location, so an action plan cannot be generated right now.',
+  actionPlanAqiUnavailable:
+    'Live air quality data is unavailable right now. Retry the AQI reading above before generating a plan.',
   naqiLabel: 'Indian National AQI (NAQI)',
   dominantPollutant: 'Dominant Pollutant',
   dataSourceLabel: 'Source',
@@ -180,8 +196,18 @@ const COPY_HI: UiCopy = {
   purifierLabel: 'घर में एयर प्यूरीफायर',
   purifierYes: 'एयर प्यूरीफायर है',
   purifierNo: 'एयर प्यूरीफायर नहीं है',
-  generatePlanBtn: 'कार्य योजना अपडेट करें',
+  generatePlanBtn: 'कार्य योजना बनाएं',
+  regeneratePlanBtn: 'कार्य योजना फिर से बनाएं',
   generatingPlan: 'योजना तैयार हो रही है…',
+  actionPlanReadyTitle: 'व्यक्तिगत कार्य योजना',
+  actionPlanReadyBody:
+    'ऊपर लाइव वायु गुणवत्ता डेटा लोड हो चुका है। इस स्थान और पारिवारिक प्रोफ़ाइल के लिए दैनिक दिनचर्या, घरेलू स्वच्छ हवा उपाय और सामुदायिक बुलेटिन तैयार करने के लिए नीचे क्लिक करें।',
+  actionPlanWaitingAqi:
+    'योजना बनाने से पहले इस स्थान के लाइव वायु गुणवत्ता डेटा को लोड किया जा रहा है…',
+  actionPlanSensorOffline:
+    'इस स्थान के सभी प्रदूषक सेंसर अभी ऑफ़लाइन हैं, इसलिए अभी कार्य योजना नहीं बनाई जा सकती।',
+  actionPlanAqiUnavailable:
+    'अभी लाइव वायु गुणवत्ता डेटा उपलब्ध नहीं है। योजना बनाने से पहले ऊपर AQI रीडिंग पुनः लोड करें।',
   naqiLabel: 'भारतीय राष्ट्रीय AQI (NAQI)',
   dominantPollutant: 'प्रमुख प्रदूषक',
   dataSourceLabel: 'स्रोत',

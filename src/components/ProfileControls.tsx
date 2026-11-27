@@ -18,10 +18,12 @@ export interface ProfileControlsProps {
   locating: boolean;
   geoError: string | null;
   generating: boolean;
+  canGenerate: boolean;
+  hasPlan: boolean;
   onSelectCity: (city: IndianCity) => void;
   onDetectLocation: () => void;
   onUpdateProfile: (patch: Partial<UserProfile>) => void;
-  onForceRegenerate: () => void;
+  onTriggerPlan: () => void;
 }
 
 const PERSONA_KEYS: readonly HouseholdPersona[] = [
@@ -54,10 +56,12 @@ function ProfileControlsComponent({
   locating,
   geoError,
   generating,
+  canGenerate,
+  hasPlan,
   onSelectCity,
   onDetectLocation,
   onUpdateProfile,
-  onForceRegenerate,
+  onTriggerPlan,
 }: ProfileControlsProps): ReactNode {
   const [discoveredCities, setDiscoveredCities] = useState<IndianCity[]>([]);
 
@@ -266,13 +270,19 @@ function ProfileControlsComponent({
       <div className="pt-2 border-t border-slate-100">
         <button
           type="button"
-          onClick={onForceRegenerate}
-          disabled={generating}
+          onClick={onTriggerPlan}
+          disabled={generating || !canGenerate}
           aria-busy={generating}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
         >
-          <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-          <span>{generating ? copy.generatingPlan : copy.generatePlanBtn}</span>
+          <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            {generating
+              ? copy.generatingPlan
+              : hasPlan
+                ? copy.regeneratePlanBtn
+                : copy.generatePlanBtn}
+          </span>
         </button>
       </div>
     </section>
