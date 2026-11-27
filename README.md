@@ -82,8 +82,8 @@ $$\text{NAQI} = \max_{p \in \{\text{PM2.5}, \text{PM10}, \text{NO}_2, \text{CO},
 
 ### Prerequisites
 
-- **Node.js** `>= 20` (Node 22 LTS pinned in `.nvmrc`)
-- **npm** `>= 10`
+- **Node.js** `22.x` (pinned in `.nvmrc` and `package.json`)
+- **Bun** `>= 1.4` (tracks `bun.lock` for deterministic CI and Vercel builds; standard `npm run` scripts also work)
 
 ### Quick Start
 
@@ -91,8 +91,8 @@ $$\text{NAQI} = \max_{p \in \{\text{PM2.5}, \text{PM10}, \text{NO}_2, \text{CO},
 git clone https://github.com/arsinghin/vayumitra-aqi-assistant.git
 cd vayumitra-aqi-assistant
 cp .env.example .env
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 Open `http://localhost:3000`. Configure **at least one** server-only AI provider key in `.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_NIM_API_KEY`) to enable on-demand Action Plans and Follow-Up Q&A. Live AQI monitoring works immediately with zero API keys via Open-Meteo.
@@ -101,19 +101,19 @@ Open `http://localhost:3000`. Configure **at least one** server-only AI provider
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Starts the Express + Vite full-stack dev server on port 3000 |
-| `npm run build` | Builds the production frontend bundle into `dist/` |
-| `npm run typecheck` | Runs strict TypeScript type-checking (`tsc --noEmit`) |
-| `npm run lint` | Runs strict TypeScript checking + Oxlint across the entire repo |
-| `npm run format` | Auto-formats code using Prettier |
-| `npm run format:check` | Verifies Prettier formatting without modifying files |
-| `npm test` | Runs the Vitest unit, API handler, and React component test suite |
-| `npm run test:coverage` | Runs Vitest with V8 coverage reporting (`coverage/`) |
-| `npm run verify` | Runs full CI parity locally (`format:check`, `lint`, `test`, `build`) |
+| `bun run dev` | Starts the Express + Vite full-stack dev server on port 3000 |
+| `bun run build` | Builds the production frontend bundle into `dist/` |
+| `bun run typecheck` | Runs strict TypeScript type-checking (`tsc --noEmit`) |
+| `bun run lint` | Runs strict TypeScript checking + Oxlint across the entire repo |
+| `bun run format` | Auto-formats code using Prettier |
+| `bun run format:check` | Verifies Prettier formatting without modifying files |
+| `bun run test` | Runs the Vitest unit, API handler, and React component test suite |
+| `bun run test:coverage` | Runs Vitest with V8 coverage reporting (`coverage/`) |
+| `bun run verify` | Runs full CI parity locally (`format:check`, `lint`, `test`, `build`) |
 
 ## Deploying to Vercel
 
-1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`). `vercel.json` routes `/api/*` directly to Serverless Functions (`maxDuration: 60` on AI routes) and all non-API routes to `/index.html`.
+1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**, Build Command: `bun run build`, Output Directory: `dist`, Node.js `22.x` pinned via `package.json`). `vercel.json` routes `/api/*` directly to Serverless Functions (`maxDuration: 60` on AI routes) and all non-API routes to `/index.html`.
 2. In **Vercel Project Settings → Environment Variables**, add **at least one** server-only AI provider key (never prefix with `VITE_`):
    - `GEMINI_API_KEY` — Google Gemini API key (Tier 1)
    - `OPENROUTER_API_KEY` — OpenRouter API key (Tier 2; optional `OPENROUTER_MODEL`)

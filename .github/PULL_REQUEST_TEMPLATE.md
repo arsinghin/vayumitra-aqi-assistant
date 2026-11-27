@@ -16,9 +16,9 @@
 
 ## Verification Checklist
 
-- [ ] `npm run format:check` passes
-- [ ] `npm run lint` passes (`tsc --noEmit` + Oxlint)
-- [ ] `npm test` passes (and new tests were added for new behavior or bug fixes)
-- [ ] `npm run build` succeeds cleanly
+- [ ] `bun run format:check` passes
+- [ ] `bun run lint` passes (`tsc --noEmit` + Oxlint)
+- [ ] `bun run test` passes (and new tests were added for new behavior or bug fixes)
+- [ ] `bun run build` succeeds cleanly
 - [ ] Zero secrets or `VITE_`-prefixed API keys introduced
 - [ ] Documentation (`README.md`, `CHANGELOG.md`, `.env.example`) updated if applicable

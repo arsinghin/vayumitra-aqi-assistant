@@ -4,8 +4,8 @@ Thank you for your interest in contributing to **VayuMitra**! This guide outline
 
 ## Prerequisites
 
-- **Node.js** 20+ (LTS 22 recommended; see `.nvmrc`)
-- **npm** 10+ (or compatible package manager)
+- **Node.js** `22.x` (pinned in `.nvmrc` and `package.json`)
+- **Bun** `>= 1.4` (used to maintain `bun.lock` across CI and Vercel)
 - At least one server-only AI provider key in `.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_NIM_API_KEY`) to test on-demand AI Action Plan generation and Q&A locally
 
 ## Local Setup
@@ -14,8 +14,8 @@ Thank you for your interest in contributing to **VayuMitra**! This guide outline
 git clone https://github.com/arsinghin/vayumitra-aqi-assistant.git
 cd vayumitra-aqi-assistant
 cp .env.example .env
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 The Express + Vite development server starts on `http://localhost:3000`.
@@ -36,21 +36,21 @@ VayuMitra enforces strict production standards across both client (`src/`) and s
 Before opening a pull request, run the full local CI verification suite:
 
 ```bash
-npm run verify
+bun run verify
 ```
 
 This runs:
 
-1. `npm run format:check` — Prettier formatting check
-2. `npm run lint` — Strict TypeScript type-checking (`tsc --noEmit`) + Oxlint
-3. `npm test` — Vitest unit, API handler, and React component test suite
-4. `npm run build` — Production Vite bundle build
+1. `bun run format:check` — Prettier formatting check
+2. `bun run lint` — Strict TypeScript type-checking (`tsc --noEmit`) + Oxlint
+3. `bun run test` — Vitest unit, API handler, and React component test suite
+4. `bun run build` — Production Vite bundle build
 
 To auto-format files or inspect coverage locally:
 
 ```bash
-npm run format
-npm run test:coverage
+bun run format
+bun run test:coverage
 ```
 
 ## Branch & Commit Conventions
