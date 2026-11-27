@@ -1,5 +1,10 @@
 import 'dotenv/config';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -71,7 +76,15 @@ interface ExpressBodyParserError extends Error {
   type?: string;
 }
 
-async function startServer(): Promise<void> {
+export interface CreateServerAppOptions {
+  attachFrontend?: boolean;
+  nodeEnv?: string;
+}
+
+export async function createServerApp(
+  options: CreateServerAppOptions = {},
+): Promise<Express> {
+  const { attachFrontend = true, nodeEnv = process.env.NODE_ENV } = options;
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
@@ -81,7 +94,7 @@ async function startServer(): Promise<void> {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
-    if (process.env.NODE_ENV === 'production') {
+    if (nodeEnv === 'production') {
       res.setHeader('Content-Security-Policy', PRODUCTION_CSP);
     }
     next();
@@ -267,14 +280,15 @@ async function startServer(): Promise<void> {
   });
 
   // Strict JSON boundary for all unmatched /api/* paths or wrong HTTP methods
-  // Prevents Vite dev middleware or SPA fallback from ever serving HTML or /api/*.ts source files
-  app.all('/api/*', (req: Request, res: Response) => {
+  // Uses prefix middleware instead of unnamed '*' wildcards for Express 4 & 5 compatibility
+  app.use('/api', (req: Request, res: Response) => {
     applyApiSecurityHeaders(toApiResponse(res), 'no-store');
-    const knownPostOnly = req.path === '/api/recommendations' || req.path === '/api/ask';
+    const fullPath = `${req.baseUrl}${req.path}`.replace(/\/+$/, '') || '/api';
+    const knownPostOnly = fullPath === '/api/recommendations' || fullPath === '/api/ask';
     const knownGetOnly =
-      req.path === '/api/health' ||
-      req.path === '/api/cities' ||
-      req.path === '/api/air-quality';
+      fullPath === '/api/health' ||
+      fullPath === '/api/cities' ||
+      fullPath === '/api/air-quality';
 
     if (knownPostOnly || knownGetOnly) {
       res.status(405).json({ error: 'Method not allowed.' });
@@ -289,24 +303,41 @@ async function startServer(): Promise<void> {
     res.status(500).json({ error: 'Internal server error. Please try again.' });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(currentDirPath, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+  if (attachFrontend) {
+    if (nodeEnv !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false, ws: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve(currentDirPath, 'dist');
+      app.use(express.static(distPath));
+      app.use((req: Request, res: Response, next: NextFunction) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          next();
+          return;
+        }
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createServerApp();
   app.listen(PORT, '0.0.0.0', () => {
     process.stdout.write(`VayuMitra server listening on http://localhost:${PORT}\n`);
   });
 }
 
-void startServer();
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === path.resolve(currentFilePath);
+
+if (isDirectExecution) {
+  void startServer();
+}

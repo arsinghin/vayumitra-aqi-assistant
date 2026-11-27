@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Switched AI Action Plan generation to be strictly on-demand: initial load, town/city search, GPS detection, preset selection, and profile/language updates fetch live AQI telemetry only and wait for an explicit **Generate Action Plan** click.
 - Updated top navigation bar to label the section link **Action Plan** (`कार्य योजना`) and conditionally reveal **Indoor Care** (`घर की हवा`) only once an Action Plan has been generated.
 - Standardized CI, Vercel builds, Dependabot, and contributor documentation on Bun (`bun.lock`) with Node.js `22.x` pinned and Node.js 24–native GitHub Actions (`actions/checkout@v6`, `actions/setup-node@v6`, `oven-sh/setup-bun@v2`).
+- Replaced Express 4 unnamed wildcard routes in `server.ts` with Express 4 & 5 dual-compatible middleware backed by automated server route tests (`server.test.ts`), configured Dependabot to ignore `@types/node` major bumps above Node 22.x, and removed the unused `esbuild` devDependency.
 
 ## [1.0.0] - 2026-11-27
 
