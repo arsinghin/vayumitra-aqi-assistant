@@ -67,10 +67,11 @@ const SAMPLE_GUIDANCE_PAYLOAD = {
 
 describe('App on-demand AI workflow integration', () => {
   afterEach(() => {
+    window.localStorage.clear();
     vi.restoreAllMocks();
   });
 
-  it('loads only live AQI on mount and preset switch, triggers AI only on explicit click, and resets on language change', async () => {
+  it('loads only live AQI on mount and preset switch, reveals Indoor Care only after plan generation, and resets on language change', async () => {
     const calledUrls: string[] = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
@@ -93,6 +94,10 @@ describe('App on-demand AI workflow integration', () => {
     expect(calledUrls.some((u) => u.startsWith('/api/air-quality'))).toBe(true);
     expect(calledUrls.some((u) => u.startsWith('/api/recommendations'))).toBe(false);
 
+    // Top bar shows Action Plan and hides Indoor Care before a plan is generated
+    expect(screen.getByRole('link', { name: 'Action Plan' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Indoor Care' })).not.toBeInTheDocument();
+
     // Clicking a top scenario preset fetches AQI only and still does NOT trigger AI
     const presetButtons = screen.getAllByRole('button', { pressed: false });
     const mumbaiPreset = presetButtons.find((btn) =>
@@ -107,8 +112,9 @@ describe('App on-demand AI workflow integration', () => {
       expect(screen.getByRole('heading', { name: 'Mumbai' })).toBeInTheDocument();
     });
     expect(calledUrls.some((u) => u.startsWith('/api/recommendations'))).toBe(false);
+    expect(screen.queryByRole('link', { name: 'Indoor Care' })).not.toBeInTheDocument();
 
-    // Explicitly clicking Generate Action Plan triggers the AI agent once
+    // Explicitly clicking Generate Action Plan triggers the AI agent once and reveals Indoor Care in header
     const generateButtons = screen.getAllByRole('button', {
       name: /Generate Action Plan/i,
     });
@@ -119,11 +125,12 @@ describe('App on-demand AI workflow integration', () => {
         screen.getByText('Delay outdoor walks until midday dispersion'),
       ).toBeInTheDocument();
     });
+    expect(screen.getByRole('link', { name: 'Indoor Care' })).toBeInTheDocument();
     expect(calledUrls.filter((u) => u.startsWith('/api/recommendations'))).toHaveLength(
       1,
     );
 
-    // Switching language clears the old plan and returns to the ready CTA without auto-calling AI
+    // Switching language clears the old plan and hides Indoor Care again without auto-calling AI
     const hindiButtons = screen.getAllByRole('button', { name: 'हिंदी' });
     fireEvent.click(hindiButtons[0]);
 
@@ -132,9 +139,48 @@ describe('App on-demand AI workflow integration', () => {
         screen.queryByText('Delay outdoor walks until midday dispersion'),
       ).not.toBeInTheDocument();
     });
+    expect(screen.getByRole('link', { name: 'कार्य योजना' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'घर की हवा' })).not.toBeInTheDocument();
     expect(calledUrls.filter((u) => u.startsWith('/api/recommendations'))).toHaveLength(
       1,
     );
     expect(fetchSpy).toHaveBeenCalled();
+  });
+
+  it('restores saved city and language across reloads while keeping AI generation strictly on-demand', async () => {
+    const calledUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calledUrls.push(url);
+      if (url.startsWith('/api/air-quality')) {
+        return jsonResponse(SAMPLE_AQI_PAYLOAD);
+      }
+      return jsonResponse({ error: 'Unexpected test route' }, 404);
+    });
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('live-naqi-score')).toBeInTheDocument();
+    });
+
+    const hindiButtons = screen.getAllByRole('button', { name: 'हिंदी' });
+    fireEvent.click(hindiButtons[0]);
+
+    const citySelect = screen.getByLabelText('त्वरित शहर चयन');
+    fireEvent.change(citySelect, { target: { value: 'bengaluru' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Bengaluru/i })).toBeInTheDocument();
+    });
+
+    unmount();
+
+    // Remount simulates a full browser refresh
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Bengaluru/i })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: 'कार्य योजना' })).toBeInTheDocument();
+    expect(calledUrls.some((u) => u.startsWith('/api/recommendations'))).toBe(false);
   });
 });

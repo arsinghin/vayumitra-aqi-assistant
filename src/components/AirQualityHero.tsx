@@ -77,7 +77,7 @@ function AirQualityHeroComponent({
         role="status"
         aria-busy="true"
         aria-label="Loading live air quality readings"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-6 animate-pulse"
+        className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-6 animate-pulse"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2">
@@ -101,7 +101,7 @@ function AirQualityHeroComponent({
       <section
         id="air-quality"
         role="alert"
-        className="bg-white border border-rose-200 rounded-xl p-6 space-y-4"
+        className="scroll-mt-20 bg-white border border-rose-200 rounded-xl p-6 space-y-4"
       >
         <div className="flex items-center gap-2.5 text-rose-800">
           <AlertOctagon className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -143,7 +143,7 @@ function AirQualityHeroComponent({
       aria-labelledby="aqi-city-heading"
       aria-live="polite"
       aria-busy={loading}
-      className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+      className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-6"
     >
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div className="space-y-2.5 min-w-0 flex-1">

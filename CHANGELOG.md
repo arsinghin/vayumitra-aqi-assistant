@@ -10,11 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Open-source governance and engineering suite (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `.editorconfig`, `.nvmrc`, GitHub Issue & PR templates, Dependabot, and GitHub Actions CI workflow).
 - Oxlint TypeScript 7 + React linting configuration (`.oxlintrc.json`) and Prettier formatting rules (`.prettierrc`, `.prettierignore`).
-- Expanded Vitest coverage across utility formatters, `safeFetchJson`, `/api/air-quality` handler, and rendered React components (`ActionPlanReadyCard`, `AirQualityHero`, `ErrorBoundary`).
+- Vector SVG favicon (`public/favicon.svg`), sticky-header anchor scroll offsets (`scroll-mt-20`), and runtime-validated `localStorage` persistence for city, household profile, and language preferences.
+- Expanded Vitest coverage across utility formatters, `safeFetchJson`, `userPreferences`, `/api/air-quality` handler, rendered React components, and end-to-end on-demand workflow integration.
 
 ### Changed
 
 - Switched AI Action Plan generation to be strictly on-demand: initial load, town/city search, GPS detection, preset selection, and profile/language updates fetch live AQI telemetry only and wait for an explicit **Generate Action Plan** click.
+- Updated top navigation bar to label the section link **Action Plan** (`कार्य योजना`) and conditionally reveal **Indoor Care** (`घर की हवा`) only once an Action Plan has been generated.
 
 ## [1.0.0] - 2026-11-27
 

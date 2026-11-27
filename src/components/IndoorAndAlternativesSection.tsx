@@ -25,7 +25,7 @@ function IndoorAndAlternativesSectionComponent({
         role="status"
         aria-busy="true"
         aria-label="Loading indoor air quality hacks and sustainable alternatives"
-        className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse"
+        className="scroll-mt-20 grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse"
       >
         <div className="bg-white border border-slate-200 rounded-xl p-6 h-80 space-y-4">
           <div className="h-5 w-48 bg-slate-200 rounded" />
@@ -52,7 +52,7 @@ function IndoorAndAlternativesSectionComponent({
       id="indoor-care"
       aria-label={copy.indoorSectionTitle}
       aria-busy="false"
-      className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+      className="scroll-mt-20 grid grid-cols-1 lg:grid-cols-2 gap-6"
     >
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h2 className="text-lg font-bold text-slate-900">{copy.indoorSectionTitle}</h2>

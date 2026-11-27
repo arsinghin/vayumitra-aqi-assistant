@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { EvaluatorPreset, LanguageCode, UserProfile } from './types/airQuality';
 import { EVALUATOR_PRESETS, INDIAN_CITIES } from './data/indianCities';
 import { getUiCopy } from './data/i18n';
 import { useAirQuality } from './hooks/useAirQuality';
 import { useRecommendations } from './hooks/useRecommendations';
+import { loadUserPreferences, saveUserPreferences } from './utils/userPreferences';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { EvaluatorPresetsBar } from './components/EvaluatorPresetsBar';
@@ -17,11 +18,18 @@ import { FollowUpAssistant } from './components/FollowUpAssistant';
 const INITIAL_PRESET = EVALUATOR_PRESETS[0];
 
 function VayuMitraWorkspace(): ReactNode {
-  const [activePresetId, setActivePresetId] = useState<string | null>(INITIAL_PRESET.id);
-  const [profile, setProfile] = useState<UserProfile>({
-    ...INITIAL_PRESET.profile,
-    language: 'en',
-  });
+  const [initialPrefs] = useState(() => loadUserPreferences());
+  const [activePresetId, setActivePresetId] = useState<string | null>(() =>
+    initialPrefs ? initialPrefs.activePresetId : INITIAL_PRESET.id,
+  );
+  const [profile, setProfile] = useState<UserProfile>(() =>
+    initialPrefs
+      ? initialPrefs.profile
+      : {
+          ...INITIAL_PRESET.profile,
+          language: 'en',
+        },
+  );
 
   const {
     selectedCity,
@@ -33,7 +41,11 @@ function VayuMitraWorkspace(): ReactNode {
     selectCity,
     refresh: refreshAqi,
     detectLocation,
-  } = useAirQuality(INITIAL_PRESET.cityId);
+  } = useAirQuality(initialPrefs ? initialPrefs.city : INITIAL_PRESET.cityId);
+
+  useEffect(() => {
+    saveUserPreferences(selectedCity, profile, activePresetId);
+  }, [selectedCity, profile, activePresetId]);
 
   const {
     guidance,
@@ -108,7 +120,12 @@ function VayuMitraWorkspace(): ReactNode {
         {liveAnnouncement}
       </div>
 
-      <Header copy={copy} refreshing={aqiLoading} onRefresh={refreshAqi} />
+      <Header
+        copy={copy}
+        refreshing={aqiLoading}
+        showIndoorCare={guidance !== null}
+        onRefresh={refreshAqi}
+      />
 
       <EvaluatorPresetsBar
         presets={EVALUATOR_PRESETS}

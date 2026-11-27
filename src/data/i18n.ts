@@ -77,7 +77,7 @@ export interface UiCopy {
 const COPY_EN: UiCopy = {
   brand: 'VayuMitra',
   navAirQuality: 'Air Quality',
-  navDailyPlan: 'Daily Plan',
+  navDailyPlan: 'Action Plan',
   navIndoorCare: 'Indoor Care',
   navAskAssistant: 'Ask Assistant',
   refreshLiveAqi: 'Refresh Live AQI',
@@ -173,7 +173,7 @@ const COPY_EN: UiCopy = {
 const COPY_HI: UiCopy = {
   brand: 'वायुमित्र',
   navAirQuality: 'वायु गुणवत्ता',
-  navDailyPlan: 'दैनिक योजना',
+  navDailyPlan: 'कार्य योजना',
   navIndoorCare: 'घर की हवा',
   navAskAssistant: 'प्रश्न पूछें',
   refreshLiveAqi: 'लाइव AQI रीफ्रेश करें',

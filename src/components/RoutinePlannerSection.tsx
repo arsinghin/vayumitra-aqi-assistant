@@ -52,7 +52,7 @@ function RoutinePlannerSectionComponent({
       aria-labelledby="routine-plan-heading"
       aria-live="polite"
       aria-busy={loading}
-      className="space-y-4"
+      className="scroll-mt-20 space-y-4"
     >
       <div className="space-y-1">
         <h2

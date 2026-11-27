@@ -28,9 +28,13 @@ interface AirQualityFetchState {
  * Custom hook managing live Indian city AQI telemetry with automatic request
  * cancellation via AbortController, 15-minute memory caching, and geolocation.
  */
-export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
+export function useAirQuality(
+  initialCityOrId: string | IndianCity = 'delhi',
+): UseAirQualityResult {
   const initialCity =
-    INDIAN_CITIES.find((c) => c.id === initialCityId) ?? INDIAN_CITIES[0];
+    typeof initialCityOrId === 'string'
+      ? (INDIAN_CITIES.find((c) => c.id === initialCityOrId) ?? INDIAN_CITIES[0])
+      : initialCityOrId;
 
   const [selectedCity, setSelectedCity] = useState<IndianCity>(initialCity);
   const [refreshCounter, setRefreshCounter] = useState<number>(0);

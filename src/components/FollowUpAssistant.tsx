@@ -47,7 +47,7 @@ function FollowUpAssistantComponent({
     <section
       id="ask-assistant"
       aria-labelledby="qa-heading"
-      className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+      className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
     >
       <div className="space-y-1">
         <h2 id="qa-heading" className="text-lg font-bold tracking-tight text-slate-900">
