@@ -1,9 +1,5 @@
 import 'dotenv/config';
-import express, {
-  type NextFunction,
-  type Request,
-  type Response,
-} from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -27,8 +23,8 @@ import {
   verifySameOrigin,
 } from './api/_lib/security.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentFilePath = fileURLToPath(import.meta.url);
+const currentDirPath = path.dirname(currentFilePath);
 
 const PORT = Number(process.env.PORT) || 3000;
 const AI_RATE_LIMIT = 12;
@@ -84,10 +80,7 @@ async function startServer(): Promise<void> {
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader(
-      'Permissions-Policy',
-      'geolocation=(self), camera=(), microphone=()',
-    );
+    res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
     if (process.env.NODE_ENV === 'production') {
       res.setHeader('Content-Security-Policy', PRODUCTION_CSP);
     }
@@ -96,12 +89,7 @@ async function startServer(): Promise<void> {
 
   // Catch oversized or malformed JSON bodies cleanly without leaking Express stack traces
   app.use(
-    (
-      err: ExpressBodyParserError,
-      _req: Request,
-      res: Response,
-      next: NextFunction,
-    ) => {
+    (err: ExpressBodyParserError, _req: Request, res: Response, next: NextFunction) => {
       if (err?.type === 'entity.too.large' || err?.status === 413) {
         applyApiSecurityHeaders(toApiResponse(res), 'no-store');
         res.status(413).json({ error: 'Request payload exceeds maximum allowed size.' });
@@ -132,12 +120,7 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const rate = checkRateLimit(
-      apiReq,
-      'cities',
-      CITY_SEARCH_RATE_LIMIT,
-      RATE_WINDOW_MS,
-    );
+    const rate = checkRateLimit(apiReq, 'cities', CITY_SEARCH_RATE_LIMIT, RATE_WINDOW_MS);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSeconds));
       res.status(429).json({
@@ -201,24 +184,20 @@ async function startServer(): Promise<void> {
     const coords = validateCoordinates(rawLat, rawLon);
     if (!coords) {
       res.status(400).json({
-        error:
-          'Invalid coordinates. Provide numeric lat (-90..90) and lon (-180..180).',
+        error: 'Invalid coordinates. Provide numeric lat (-90..90) and lon (-180..180).',
       });
       return;
     }
 
     try {
-      const payload = await fetchServerAirQuality(
-        coords.latitude,
-        coords.longitude,
-        { cityName: cityName || undefined },
-      );
+      const payload = await fetchServerAirQuality(coords.latitude, coords.longitude, {
+        cityName: cityName || undefined,
+      });
       applyApiSecurityHeaders(apiRes, 's-maxage=300, stale-while-revalidate=600');
       res.status(200).json(payload);
     } catch {
       res.status(502).json({
-        error:
-          'Unable to retrieve live air quality data right now. Please try again.',
+        error: 'Unable to retrieve live air quality data right now. Please try again.',
       });
     }
   });
@@ -242,12 +221,7 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const rate = checkRateLimit(
-      apiReq,
-      'recommendations',
-      AI_RATE_LIMIT,
-      RATE_WINDOW_MS,
-    );
+    const rate = checkRateLimit(apiReq, 'recommendations', AI_RATE_LIMIT, RATE_WINDOW_MS);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSeconds));
       res.status(429).json({
@@ -296,8 +270,7 @@ async function startServer(): Promise<void> {
   // Prevents Vite dev middleware or SPA fallback from ever serving HTML or /api/*.ts source files
   app.all('/api/*', (req: Request, res: Response) => {
     applyApiSecurityHeaders(toApiResponse(res), 'no-store');
-    const knownPostOnly =
-      req.path === '/api/recommendations' || req.path === '/api/ask';
+    const knownPostOnly = req.path === '/api/recommendations' || req.path === '/api/ask';
     const knownGetOnly =
       req.path === '/api/health' ||
       req.path === '/api/cities' ||
@@ -311,18 +284,10 @@ async function startServer(): Promise<void> {
   });
 
   // Catch any unexpected Express errors on /api/* as clean JSON
-  app.use(
-    '/api',
-    (
-      _err: unknown,
-      _req: Request,
-      res: Response,
-      _next: NextFunction,
-    ) => {
-      applyApiSecurityHeaders(toApiResponse(res), 'no-store');
-      res.status(500).json({ error: 'Internal server error. Please try again.' });
-    },
-  );
+  app.use('/api', (_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    applyApiSecurityHeaders(toApiResponse(res), 'no-store');
+    res.status(500).json({ error: 'Internal server error. Please try again.' });
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -332,7 +297,7 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = path.resolve(currentDirPath, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));

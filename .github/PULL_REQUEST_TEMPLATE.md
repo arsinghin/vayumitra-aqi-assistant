@@ -1,0 +1,24 @@
+## Summary
+
+<!-- Briefly describe what this pull request changes and why. -->
+
+## Type of Change
+
+- [ ] Bug fix (non-breaking change fixing an issue)
+- [ ] Feature (non-breaking change adding functionality)
+- [ ] Refactor / Performance improvement
+- [ ] Documentation / Governance / CI update
+- [ ] Breaking change
+
+## Related Issues
+
+<!-- Link related issues, e.g., Fixes #12 -->
+
+## Verification Checklist
+
+- [ ] `npm run format:check` passes
+- [ ] `npm run lint` passes (`tsc --noEmit` + Oxlint)
+- [ ] `npm test` passes (and new tests were added for new behavior or bug fixes)
+- [ ] `npm run build` succeeds cleanly
+- [ ] Zero secrets or `VITE_`-prefixed API keys introduced
+- [ ] Documentation (`README.md`, `CHANGELOG.md`, `.env.example`) updated if applicable

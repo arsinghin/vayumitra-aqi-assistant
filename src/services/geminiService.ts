@@ -154,15 +154,9 @@ function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-function readString(
-  obj: Record<string, unknown>,
-  key: string,
-  fallback = '',
-): string {
+function readString(obj: Record<string, unknown>, key: string, fallback = ''): string {
   const value = obj[key];
-  return typeof value === 'string' && value.trim().length > 0
-    ? value.trim()
-    : fallback;
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
 }
 
 function normalizeRiskLevel(val: unknown): RiskLevel {
@@ -315,13 +309,8 @@ export function parseGuidanceJson(rawText: string): AirQualityGuidance {
     healthAlertNote: readString(parsed, 'healthAlertNote', ''),
     routinePlan,
     indoorHacks: parseIndoorHacks(parsed.indoorHacks),
-    sustainableAlternatives: parseSustainableAlternatives(
-      parsed.sustainableAlternatives,
-    ),
-    communityBulletin: parseCommunityBulletin(
-      parsed.communityBulletin,
-      executiveSummary,
-    ),
+    sustainableAlternatives: parseSustainableAlternatives(parsed.sustainableAlternatives),
+    communityBulletin: parseCommunityBulletin(parsed.communityBulletin, executiveSummary),
     generatedAtIso: new Date().toISOString(),
     fromCache: false,
   };
@@ -345,7 +334,11 @@ function validateRecommendationsEnvelope(parsed: unknown): string {
 }
 
 function validateAskEnvelope(parsed: unknown): string {
-  if (isRecord(parsed) && typeof parsed.answer === 'string' && parsed.answer.trim().length > 0) {
+  if (
+    isRecord(parsed) &&
+    typeof parsed.answer === 'string' &&
+    parsed.answer.trim().length > 0
+  ) {
     return parsed.answer.trim();
   }
   throw new ServiceError(

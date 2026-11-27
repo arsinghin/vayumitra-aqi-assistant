@@ -50,10 +50,7 @@ function FollowUpAssistantComponent({
       className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
     >
       <div className="space-y-1">
-        <h2
-          id="qa-heading"
-          className="text-lg font-bold tracking-tight text-slate-900"
-        >
+        <h2 id="qa-heading" className="text-lg font-bold tracking-tight text-slate-900">
           {copy.qaSectionTitle}
         </h2>
         <p className="text-sm text-slate-600">{copy.qaSectionSubtitle}</p>

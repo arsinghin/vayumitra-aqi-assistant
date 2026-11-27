@@ -59,6 +59,12 @@ export interface UseCitySearchResult {
   resetSearch: () => void;
 }
 
+interface RemoteSearchState {
+  query: string;
+  results: IndianCity[];
+  error: string | null;
+}
+
 /**
  * Custom hook encapsulating debounced live pan-India city search, AbortController
  * cancellation of stale requests, and local/remote suggestion deduplication.
@@ -69,9 +75,11 @@ export function useCitySearch(
 ): UseCitySearchResult {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [remoteResults, setRemoteResults] = useState<IndianCity[]>([]);
-  const [searchingRemote, setSearchingRemote] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [remoteState, setRemoteState] = useState<RemoteSearchState>({
+    query: '',
+    results: [],
+    error: null,
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -82,32 +90,22 @@ export function useCitySearch(
 
   useEffect(() => {
     if (debouncedQuery.length < 2) {
-      setRemoteResults([]);
-      setSearchingRemote(false);
-      setSearchError(null);
       return;
     }
 
     const controller = new AbortController();
-    setSearchingRemote(true);
-    setSearchError(null);
 
     searchIndianCitiesLive(debouncedQuery, { signal: controller.signal })
       .then((results) => {
         if (!controller.signal.aborted) {
-          setRemoteResults(results);
-          setSearchingRemote(false);
+          setRemoteState({ query: debouncedQuery, results, error: null });
         }
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const message =
-          err instanceof Error && err.message.trim()
-            ? err.message
-            : fallbackErrorText;
-        setSearchError(message);
-        setRemoteResults([]);
-        setSearchingRemote(false);
+          err instanceof Error && err.message.trim() ? err.message : fallbackErrorText;
+        setRemoteState({ query: debouncedQuery, results: [], error: message });
       });
 
     return () => {
@@ -115,16 +113,24 @@ export function useCitySearch(
     };
   }, [debouncedQuery, fallbackErrorText]);
 
+  const activeQuery = debouncedQuery.length >= 2 ? debouncedQuery : '';
+  const hasSettled = activeQuery.length === 0 || remoteState.query === activeQuery;
+  const searchingRemote = activeQuery.length >= 2 && !hasSettled;
+  const activeRemoteResults = useMemo(
+    () => (activeQuery.length >= 2 && hasSettled ? remoteState.results : []),
+    [activeQuery, hasSettled, remoteState.results],
+  );
+  const searchError = activeQuery.length >= 2 && hasSettled ? remoteState.error : null;
+
   const combinedSuggestions = useMemo(
-    () => mergeCitySuggestions(localCities, remoteResults, searchInput),
-    [localCities, remoteResults, searchInput],
+    () => mergeCitySuggestions(localCities, activeRemoteResults, searchInput),
+    [localCities, activeRemoteResults, searchInput],
   );
 
   const resetSearch = useCallback(() => {
     setSearchInput('');
     setDebouncedQuery('');
-    setRemoteResults([]);
-    setSearchError(null);
+    setRemoteState({ query: '', results: [], error: null });
   }, []);
 
   return {

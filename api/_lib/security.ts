@@ -33,10 +33,7 @@ export function applyApiSecurityHeaders(
 ): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader(
-    'Permissions-Policy',
-    'geolocation=(self), camera=(), microphone=()',
-  );
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
   res.setHeader('Cache-Control', cacheControl);
 }
 

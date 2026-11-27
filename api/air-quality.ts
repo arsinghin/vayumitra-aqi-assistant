@@ -14,10 +14,7 @@ import {
 const AIR_QUALITY_RATE_LIMIT = 40;
 const RATE_WINDOW_MS = 60_000;
 
-export default async function handler(
-  req: ApiRequest,
-  res: ApiResponse,
-): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   applyApiSecurityHeaders(res, 'no-store');
 
   if (req.method !== 'GET') {

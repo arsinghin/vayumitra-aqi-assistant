@@ -75,9 +75,7 @@ export function sanitizeUserInput(
   raw: string,
   maxLength = DEFAULT_MAX_INPUT_LENGTH,
 ): string {
-  const withoutControl = raw
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
-    .replace(/[<>]/g, '');
+  const withoutControl = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[<>]/g, '');
   const normalized = withoutControl.replace(/\s+/g, ' ').trim();
   return normalized.slice(0, maxLength);
 }

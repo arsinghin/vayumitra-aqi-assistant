@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  clearAqiCache,
-  fetchLiveAirQuality,
-  normalizeIstIsoString,
-} from './aqiService';
+import { clearAqiCache, fetchLiveAirQuality, normalizeIstIsoString } from './aqiService';
 import {
   fetchServerAirQuality,
   validateCoordinates,

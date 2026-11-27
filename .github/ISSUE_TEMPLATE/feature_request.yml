@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a new air quality capability, data source, or accessibility enhancement
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What real-world air quality or workflow problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired user experience or technical behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative approaches or trade-offs you considered.
+    validations:
+      required: false

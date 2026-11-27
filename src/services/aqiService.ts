@@ -74,9 +74,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readNullableMetric(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? value
-    : null;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 function parsePollutantReadings(raw: unknown): PollutantReadings | null {

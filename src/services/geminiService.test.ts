@@ -60,7 +60,8 @@ const SAMPLE_PROFILE: UserProfile = {
 };
 
 const VALID_GUIDANCE_JSON = JSON.stringify({
-  executiveSummary: 'Delhi air is Very Poor today; keep children indoors during morning rush.',
+  executiveSummary:
+    'Delhi air is Very Poor today; keep children indoors during morning rush.',
   healthAlertNote: 'Use N95 masks outdoors and run HEPA purifiers in bedrooms.',
   routinePlan: [
     {
@@ -324,14 +325,14 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
       validated.data,
       'Can kids play cricket at 5 PM?',
     );
-    expect(prompt).toContain('<user_question>\nCan kids play cricket at 5 PM?\n</user_question>');
+    expect(prompt).toContain(
+      '<user_question>\nCan kids play cricket at 5 PM?\n</user_question>',
+    );
     expect(prompt).toContain('politely decline');
   });
 
   it('safely rejects malformed JSON responses with clear errors', () => {
-    expect(() => parseGuidanceJson('not valid json {')).toThrow(
-      /Malformed JSON/i,
-    );
+    expect(() => parseGuidanceJson('not valid json {')).toThrow(/Malformed JSON/i);
     expect(() => parseGuidanceJson('{}')).toThrow(/executiveSummary/i);
     expect(() =>
       parseGuidanceJson(JSON.stringify({ executiveSummary: 'Hi', routinePlan: [] })),
@@ -396,7 +397,10 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     const capturedBodies: Array<Record<string, unknown>> = [];
 
     const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      const parsedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      const parsedBody = JSON.parse(String(init?.body ?? '{}')) as Record<
+        string,
+        unknown
+      >;
       capturedBodies.push(parsedBody);
 
       if (String(url).includes('openrouter.ai')) {
@@ -462,11 +466,12 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     expect(calls).toBe(2);
     expect(recovered.executiveSummary).toContain('Delhi air is Very Poor');
 
-    const persistentHtmlFetch = vi.fn(async () =>
-      new Response('<!doctype html><html><body>Gateway timeout</body></html>', {
-        status: 504,
-        headers: { 'Content-Type': 'text/html' },
-      }),
+    const persistentHtmlFetch = vi.fn(
+      async () =>
+        new Response('<!doctype html><html><body>Gateway timeout</body></html>', {
+          status: 504,
+          headers: { 'Content-Type': 'text/html' },
+        }),
     );
 
     await expect(
@@ -478,11 +483,12 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
   });
 
   it('deduplicates within the same 10-point AQI bucket and invalidates when AQI shifts across buckets', async () => {
-    const mockFetch = vi.fn(async () =>
-      new Response(JSON.stringify({ rawJson: VALID_GUIDANCE_JSON }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const mockFetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ rawJson: VALID_GUIDANCE_JSON }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
 
     const aqi352: AirQualityData = {
@@ -731,7 +737,9 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
       capturedBodies.push(body);
       if (capturedBodies.length === 1) {
         return new Response(
-          JSON.stringify({ error: { message: 'Extra inputs are not permitted: chat_template_kwargs' } }),
+          JSON.stringify({
+            error: { message: 'Extra inputs are not permitted: chat_template_kwargs' },
+          }),
           { status: 422, headers: { 'Content-Type': 'application/json' } },
         );
       }
@@ -764,7 +772,10 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
       const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
       calledModels.push(body.model ?? '');
       if (calledModels.length === 1) {
-        const timeoutErr = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        const timeoutErr = new DOMException(
+          'The operation was aborted due to timeout',
+          'TimeoutError',
+        );
         throw timeoutErr;
       }
       return new Response(
@@ -810,11 +821,12 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     expect(String(timedOut.body.error)).toMatch(/timed out/i);
 
     // Do NOT waste a secondary model call on 401 unauthorized key
-    const authFailFetch = vi.fn(async () =>
-      new Response(JSON.stringify({ error: { message: '401 Unauthorized' } }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const authFailFetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { message: '401 Unauthorized' } }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
 
     const authFail = await handleRecommendationsRequest(

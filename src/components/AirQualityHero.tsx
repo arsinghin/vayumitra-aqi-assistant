@@ -162,9 +162,7 @@ function AirQualityHeroComponent({
             {cityDisplay}
           </h1>
 
-          <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">
-            {healthNote}
-          </p>
+          <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">{healthNote}</p>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
             <span>

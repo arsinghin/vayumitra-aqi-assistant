@@ -28,6 +28,20 @@ export interface UseRecommendationsResult {
   clearConversation: () => void;
 }
 
+interface PlanState {
+  contextKey: string;
+  guidance: AirQualityGuidance | null;
+  loading: boolean;
+  error: string | null;
+}
+
+interface ChatState {
+  cityId: string;
+  messages: FollowUpMessage[];
+  asking: boolean;
+  askError: string | null;
+}
+
 /**
  * Pure guard verifying that loaded telemetry matches the active city and has
  * at least one valid pollutant sensor reading before triggering AI guidance.
@@ -73,7 +87,7 @@ export function buildActiveContextKey(
 /**
  * Custom hook orchestrating strictly on-demand AI action plans and follow-up Q&A.
  * Never triggers an AI request on mount or on city/profile/language changes;
- * instead clears any previous plan and waits for an explicit user trigger.
+ * instead derives an immediate idle state on context switches and aborts in-flight calls.
  */
 export function useRecommendations(
   selectedCityId: string,
@@ -81,132 +95,117 @@ export function useRecommendations(
   aqiLoading: boolean,
   profile: UserProfile,
 ): UseRecommendationsResult {
-  const [guidance, setGuidance] = useState<AirQualityGuidance | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const contextKey = useMemo(
+    () => buildActiveContextKey(selectedCityId, aqiData, profile),
+    [selectedCityId, aqiData, profile],
+  );
 
-  const [messages, setMessages] = useState<FollowUpMessage[]>([]);
-  const [asking, setAsking] = useState<boolean>(false);
-  const [askError, setAskError] = useState<string | null>(null);
+  const [planState, setPlanState] = useState<PlanState>({
+    contextKey,
+    guidance: null,
+    loading: false,
+    error: null,
+  });
+
+  const [chatState, setChatState] = useState<ChatState>({
+    cityId: selectedCityId,
+    messages: [],
+    asking: false,
+    askError: null,
+  });
 
   const guidanceControllerRef = useRef<AbortController | null>(null);
   const askControllerRef = useRef<AbortController | null>(null);
-  const latestCityIdRef = useRef<string>(selectedCityId);
-  const latestAqiRef = useRef<AirQualityData | null>(aqiData);
-  const latestAqiLoadingRef = useRef<boolean>(aqiLoading);
-  const latestProfileRef = useRef<UserProfile>(profile);
-
-  latestCityIdRef.current = selectedCityId;
-  latestAqiRef.current = aqiData;
-  latestAqiLoadingRef.current = aqiLoading;
-  latestProfileRef.current = profile;
 
   const canGenerate = canGenerateGuidanceForCity(aqiData, selectedCityId, aqiLoading);
 
-  const contextKey = useMemo(
-    () => buildActiveContextKey(selectedCityId, aqiData, profile),
-    [
-      selectedCityId,
-      aqiData?.city.id,
-      aqiData?.naqi.category,
-      aqiData?.naqi.aqi,
-      aqiData?.naqi.hasValidReading,
-      profile.persona,
-      profile.commuteMode,
-      profile.routineFocus,
-      profile.hasAirPurifier,
-      profile.language,
-    ],
-  );
-
-  // Clear follow-up chat when switching cities
+  // Abort any in-flight follow-up request when switching cities or unmounting
   useEffect(() => {
-    if (askControllerRef.current) {
-      askControllerRef.current.abort();
-      askControllerRef.current = null;
-    }
-    setMessages([]);
-    setAskError(null);
-    setAsking(false);
+    const activeCity = selectedCityId;
+    return () => {
+      if (activeCity) {
+        askControllerRef.current?.abort();
+        askControllerRef.current = null;
+      }
+    };
   }, [selectedCityId]);
 
-  // Clear any existing or in-flight action plan whenever city, AQI bucket, profile, or language changes
+  // Abort any in-flight plan generation when contextKey changes or unmounting
   useEffect(() => {
-    if (guidanceControllerRef.current) {
-      guidanceControllerRef.current.abort();
-      guidanceControllerRef.current = null;
-    }
-    setGuidance(null);
-    setError(null);
-    setLoading(false);
+    const activeKey = contextKey;
+    return () => {
+      if (activeKey) {
+        guidanceControllerRef.current?.abort();
+        guidanceControllerRef.current = null;
+      }
+    };
   }, [contextKey]);
 
-  // Abort any in-flight requests on unmount
-  useEffect(() => {
-    return () => {
-      guidanceControllerRef.current?.abort();
-      askControllerRef.current?.abort();
-    };
-  }, []);
-
-  const triggerGuidance = useCallback((forceRefresh: boolean): void => {
-    const currentCityId = latestCityIdRef.current;
-    const currentAqi = latestAqiRef.current;
-    const currentProfile = latestProfileRef.current;
-
-    if (
-      !canGenerateGuidanceForCity(
-        currentAqi,
-        currentCityId,
-        latestAqiLoadingRef.current,
-      ) ||
-      !currentAqi
-    ) {
-      return;
-    }
-
-    if (guidanceControllerRef.current) {
-      guidanceControllerRef.current.abort();
-      guidanceControllerRef.current = null;
-    }
-
-    if (!forceRefresh) {
-      const cached = getCachedRecommendation(currentAqi, currentProfile);
-      if (cached) {
-        setGuidance(cached);
-        setError(null);
-        setLoading(false);
+  const triggerGuidance = useCallback(
+    (forceRefresh: boolean): void => {
+      if (!canGenerateGuidanceForCity(aqiData, selectedCityId, aqiLoading) || !aqiData) {
         return;
       }
-    }
 
-    const controller = new AbortController();
-    guidanceControllerRef.current = controller;
-    setLoading(true);
-    setError(null);
+      if (guidanceControllerRef.current) {
+        guidanceControllerRef.current.abort();
+        guidanceControllerRef.current = null;
+      }
 
-    generateAirQualityGuidance(currentAqi, currentProfile, {
-      signal: controller.signal,
-      forceRefresh,
-    })
-      .then((result) => {
-        if (!controller.signal.aborted) {
-          setGuidance(result);
-          setLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) {
+      if (!forceRefresh) {
+        const cached = getCachedRecommendation(aqiData, profile);
+        if (cached) {
+          setPlanState({
+            contextKey,
+            guidance: cached,
+            loading: false,
+            error: null,
+          });
           return;
         }
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Unable to generate personalized guidance right now.';
-        setError(message);
-        setLoading(false);
+      }
+
+      const controller = new AbortController();
+      guidanceControllerRef.current = controller;
+      setPlanState({
+        contextKey,
+        guidance: null,
+        loading: true,
+        error: null,
       });
-  }, []);
+
+      generateAirQualityGuidance(aqiData, profile, {
+        signal: controller.signal,
+        forceRefresh,
+      })
+        .then((result) => {
+          if (!controller.signal.aborted) {
+            setPlanState({
+              contextKey,
+              guidance: result,
+              loading: false,
+              error: null,
+            });
+          }
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Unable to generate personalized guidance right now.';
+          setPlanState({
+            contextKey,
+            guidance: null,
+            loading: false,
+            error: message,
+          });
+        });
+    },
+    [aqiData, aqiLoading, contextKey, profile, selectedCityId],
+  );
 
   const generatePlan = useCallback((): void => {
     triggerGuidance(false);
@@ -216,90 +215,106 @@ export function useRecommendations(
     triggerGuidance(true);
   }, [triggerGuidance]);
 
-  const askQuestion = useCallback(async (rawQuestion: string): Promise<void> => {
-    const currentCityId = latestCityIdRef.current;
-    const currentAqi = latestAqiRef.current;
-    const currentProfile = latestProfileRef.current;
-
-    if (
-      !canGenerateGuidanceForCity(
-        currentAqi,
-        currentCityId,
-        latestAqiLoadingRef.current,
-      ) ||
-      !currentAqi
-    ) {
-      return;
-    }
-
-    const trimmed = rawQuestion.trim();
-    if (trimmed.length < MIN_FOLLOWUP_LENGTH) {
-      setAskError(
-        `Please enter at least ${MIN_FOLLOWUP_LENGTH} characters for your question.`,
-      );
-      return;
-    }
-
-    if (askControllerRef.current) {
-      askControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    askControllerRef.current = controller;
-
-    const userMsg: FollowUpMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      text: trimmed,
-      timestampIso: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setAsking(true);
-    setAskError(null);
-
-    try {
-      const answer = await askAirQualityFollowUp(currentAqi, currentProfile, trimmed, {
-        signal: controller.signal,
-      });
-
-      if (!controller.signal.aborted) {
-        const assistantMsg: FollowUpMessage = {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: answer,
-          timestampIso: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-        setAsking(false);
-      }
-    } catch (err: unknown) {
-      if (controller.signal.aborted) {
+  const askQuestion = useCallback(
+    async (rawQuestion: string): Promise<void> => {
+      if (!canGenerateGuidanceForCity(aqiData, selectedCityId, aqiLoading) || !aqiData) {
         return;
       }
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Unable to answer your question right now.';
-      setAskError(message);
-      setAsking(false);
-    }
-  }, []);
+
+      const trimmed = rawQuestion.trim();
+      if (trimmed.length < MIN_FOLLOWUP_LENGTH) {
+        setChatState((prev) => ({
+          cityId: selectedCityId,
+          messages: prev.cityId === selectedCityId ? prev.messages : [],
+          asking: false,
+          askError: `Please enter at least ${MIN_FOLLOWUP_LENGTH} characters for your question.`,
+        }));
+        return;
+      }
+
+      if (askControllerRef.current) {
+        askControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      askControllerRef.current = controller;
+
+      const userMsg: FollowUpMessage = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text: trimmed,
+        timestampIso: new Date().toISOString(),
+      };
+
+      setChatState((prev) => ({
+        cityId: selectedCityId,
+        messages: [...(prev.cityId === selectedCityId ? prev.messages : []), userMsg],
+        asking: true,
+        askError: null,
+      }));
+
+      try {
+        const answer = await askAirQualityFollowUp(aqiData, profile, trimmed, {
+          signal: controller.signal,
+        });
+
+        if (!controller.signal.aborted) {
+          const assistantMsg: FollowUpMessage = {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            text: answer,
+            timestampIso: new Date().toISOString(),
+          };
+          setChatState((prev) => ({
+            cityId: selectedCityId,
+            messages: [
+              ...(prev.cityId === selectedCityId ? prev.messages : []),
+              assistantMsg,
+            ],
+            asking: false,
+            askError: null,
+          }));
+        }
+      } catch (err: unknown) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to answer your question right now.';
+        setChatState((prev) => ({
+          cityId: selectedCityId,
+          messages: prev.cityId === selectedCityId ? prev.messages : [],
+          asking: false,
+          askError: message,
+        }));
+      }
+    },
+    [aqiData, aqiLoading, profile, selectedCityId],
+  );
 
   const clearConversation = useCallback((): void => {
-    setMessages([]);
-    setAskError(null);
-  }, []);
+    setChatState({
+      cityId: selectedCityId,
+      messages: [],
+      asking: false,
+      askError: null,
+    });
+  }, [selectedCityId]);
+
+  const isPlanSynced = planState.contextKey === contextKey;
+  const isChatSynced = chatState.cityId === selectedCityId;
 
   return {
-    guidance,
-    loading,
-    error,
+    guidance: isPlanSynced ? planState.guidance : null,
+    loading: isPlanSynced ? planState.loading : false,
+    error: isPlanSynced ? planState.error : null,
     canGenerate,
     generatePlan,
     regenerate,
-    messages,
-    asking,
-    askError,
+    messages: isChatSynced ? chatState.messages : [],
+    asking: isChatSynced ? chatState.asking : false,
+    askError: isChatSynced ? chatState.askError : null,
     askQuestion,
     clearConversation,
   };

@@ -45,7 +45,9 @@ function CommunityBulletinCardComponent({
         setCopied(true);
         window.setTimeout(() => setCopied(false), COPY_FEEDBACK_RESET_MS);
       } else {
-        setCopyError('Unable to copy automatically. Please select and copy the text manually.');
+        setCopyError(
+          'Unable to copy automatically. Please select and copy the text manually.',
+        );
       }
     }
   };
@@ -78,10 +80,7 @@ function CommunityBulletinCardComponent({
           <p className="text-xs font-semibold text-teal-800">
             {copy.bulletinSectionTitle}
           </p>
-          <h2
-            id="bulletin-heading"
-            className="text-lg font-bold text-slate-900 mt-0.5"
-          >
+          <h2 id="bulletin-heading" className="text-lg font-bold text-slate-900 mt-0.5">
             {bulletin.title}
           </h2>
         </div>
@@ -107,9 +106,7 @@ function CommunityBulletinCardComponent({
 
       <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
         {bulletin.safeWindowSummary && (
-          <p className="font-semibold text-slate-900">
-            {bulletin.safeWindowSummary}
-          </p>
+          <p className="font-semibold text-slate-900">{bulletin.safeWindowSummary}</p>
         )}
         <p>{bulletin.advisorySummary}</p>
 

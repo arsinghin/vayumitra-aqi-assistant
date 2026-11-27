@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { EvaluatorPreset, LanguageCode, UserProfile } from './types/airQuality';
 import { EVALUATOR_PRESETS, INDIAN_CITIES } from './data/indianCities';
 import { getUiCopy } from './data/i18n';
@@ -17,14 +17,11 @@ import { FollowUpAssistant } from './components/FollowUpAssistant';
 const INITIAL_PRESET = EVALUATOR_PRESETS[0];
 
 function VayuMitraWorkspace(): ReactNode {
-  const [activePresetId, setActivePresetId] = useState<string | null>(
-    INITIAL_PRESET.id,
-  );
+  const [activePresetId, setActivePresetId] = useState<string | null>(INITIAL_PRESET.id);
   const [profile, setProfile] = useState<UserProfile>({
     ...INITIAL_PRESET.profile,
     language: 'en',
   });
-  const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
 
   const {
     selectedCity,
@@ -53,22 +50,16 @@ function VayuMitraWorkspace(): ReactNode {
 
   const copy = getUiCopy(profile.language);
 
-  useEffect(() => {
-    if (aqiData) {
-      setLiveAnnouncement(
-        aqiData.naqi.hasValidReading
-          ? `Updated live air quality for ${aqiData.city.name}: Indian NAQI ${aqiData.naqi.aqi}, category ${aqiData.naqi.category}.`
-          : `Live pollutant sensors are currently unavailable for ${aqiData.city.name}.`,
-      );
-    }
-  }, [aqiData]);
-
-  useEffect(() => {
+  const liveAnnouncement = useMemo(() => {
     if (guidance && aqiData) {
-      setLiveAnnouncement(
-        `Action plan ready for ${aqiData.city.name}. ${guidance.executiveSummary}`,
-      );
+      return `Action plan ready for ${aqiData.city.name}. ${guidance.executiveSummary}`;
     }
+    if (aqiData) {
+      return aqiData.naqi.hasValidReading
+        ? `Updated live air quality for ${aqiData.city.name}: Indian NAQI ${aqiData.naqi.aqi}, category ${aqiData.naqi.category}.`
+        : `Live pollutant sensors are currently unavailable for ${aqiData.city.name}.`;
+    }
+    return '';
   }, [guidance, aqiData]);
 
   const handleSelectPreset = useCallback(
@@ -117,11 +108,7 @@ function VayuMitraWorkspace(): ReactNode {
         {liveAnnouncement}
       </div>
 
-      <Header
-        copy={copy}
-        refreshing={aqiLoading}
-        onRefresh={refreshAqi}
-      />
+      <Header copy={copy} refreshing={aqiLoading} onRefresh={refreshAqi} />
 
       <EvaluatorPresetsBar
         presets={EVALUATOR_PRESETS}

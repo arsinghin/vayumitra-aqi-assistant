@@ -124,13 +124,10 @@ export function getNaqiHealthNote(
   const notesHi: Record<NaqiCategory, string> = {
     Good: 'न्यूनतम स्वास्थ्य प्रभाव। सामान्य बाहरी गतिविधियों के लिए सुरक्षित।',
     Satisfactory: 'संवेदनशील लोगों को हल्की सांस लेने में असुविधा हो सकती है।',
-    Moderate:
-      'अस्थमा, फेफड़ों या हृदय रोगियों, बच्चों और बुजुर्गों को सांस लेने में तकलीफ।',
+    Moderate: 'अस्थमा, फेफड़ों या हृदय रोगियों, बच्चों और बुजुर्गों को सांस लेने में तकलीफ।',
     Poor: 'लंबे समय तक बाहर रहने पर अधिकांश लोगों को सांस में तकलीफ; भारी व्यायाम सीमित करें।',
-    'Very Poor':
-      'लंबे संपर्क से श्वसन रोग का खतरा; सुबह-शाम बाहर व्यायाम से बचें और N95 मास्क पहनें।',
-    Severe:
-      'स्वस्थ लोगों को भी गंभीर प्रभाव। घर के अंदर रहें और खिड़कियाँ बंद रखें।',
+    'Very Poor': 'लंबे संपर्क से श्वसन रोग का खतरा; सुबह-शाम बाहर व्यायाम से बचें और N95 मास्क पहनें।',
+    Severe: 'स्वस्थ लोगों को भी गंभीर प्रभाव। घर के अंदर रहें और खिड़कियाँ बंद रखें।',
   };
 
   return language === 'hi' ? notesHi[category] : notesEn[category];
@@ -162,8 +159,7 @@ export function calculatePollutantSubIndex(
     if (concentration <= bp.cHigh) {
       const spanC = bp.cHigh - bp.cLow;
       const spanI = bp.iHigh - bp.iLow;
-      const interpolated =
-        ((concentration - bp.cLow) / spanC) * spanI + bp.iLow;
+      const interpolated = ((concentration - bp.cLow) / spanC) * spanI + bp.iLow;
       return Math.min(MAX_NAQI_SCORE, Math.max(MIN_NAQI_SCORE, Math.round(interpolated)));
     }
   }

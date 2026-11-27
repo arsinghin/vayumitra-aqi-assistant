@@ -8,7 +8,8 @@
  * - Sanitizes optional city name metadata to strip control & delimiter characters.
  */
 
-const OPEN_METEO_AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const OPEN_METEO_AIR_QUALITY_URL =
+  'https://air-quality-api.open-meteo.com/v1/air-quality';
 const OPENAQ_LOCATIONS_URL = 'https://api.openaq.org/v3/locations';
 const OPEN_METEO_TIMEOUT_MS = 8_000;
 const OPENAQ_TIMEOUT_MS = 5_000;
@@ -74,7 +75,11 @@ function toFiniteNonNegative(value: unknown): number | null {
   return value;
 }
 
-function readArrayElement(record: Record<string, unknown>, key: string, index: number): unknown {
+function readArrayElement(
+  record: Record<string, unknown>,
+  key: string,
+  index: number,
+): unknown {
   const arr = record[key];
   return Array.isArray(arr) ? arr[index] : undefined;
 }
@@ -176,7 +181,9 @@ function extractOpenMeteoHourly(
         pm25: toFiniteNonNegative(readArrayElement(hourlyRecord, 'pm2_5', i)),
         pm10: toFiniteNonNegative(readArrayElement(hourlyRecord, 'pm10', i)),
         no2: toFiniteNonNegative(readArrayElement(hourlyRecord, 'nitrogen_dioxide', i)),
-        co: convertCoUgToMg(toFiniteNonNegative(readArrayElement(hourlyRecord, 'carbon_monoxide', i))),
+        co: convertCoUgToMg(
+          toFiniteNonNegative(readArrayElement(hourlyRecord, 'carbon_monoxide', i)),
+        ),
         o3: toFiniteNonNegative(readArrayElement(hourlyRecord, 'ozone', i)),
       },
     });
@@ -340,7 +347,12 @@ async function tryFetchOpenAqServerStation(
   measurementTimeIso?: string;
 } | null> {
   try {
-    const station = await fetchNearestOpenAqStation(latitude, longitude, apiKey, fetchImpl);
+    const station = await fetchNearestOpenAqStation(
+      latitude,
+      longitude,
+      apiKey,
+      fetchImpl,
+    );
     if (!station) {
       return null;
     }
@@ -361,7 +373,10 @@ async function tryFetchOpenAqServerStation(
       return null;
     }
 
-    const { readings, latestUtc } = mapOpenAqMeasurements(measurements, station.sensorMap);
+    const { readings, latestUtc } = mapOpenAqMeasurements(
+      measurements,
+      station.sensorMap,
+    );
     if (Object.keys(readings).length === 0) {
       return null;
     }

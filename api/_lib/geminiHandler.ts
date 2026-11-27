@@ -61,13 +61,7 @@ const ALLOWED_NAQI_CATEGORIES = new Set([
   'Very Poor',
   'Severe',
 ] as const);
-const ALLOWED_DOMINANT_LABELS = new Set([
-  'PM2.5',
-  'PM10',
-  'NO₂',
-  'CO',
-  'O₃',
-] as const);
+const ALLOWED_DOMINANT_LABELS = new Set(['PM2.5', 'PM10', 'NO₂', 'CO', 'O₃'] as const);
 
 type AllowedPersona =
   | 'parents_young_children'
@@ -153,11 +147,7 @@ export function sanitizeServerText(raw: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function readBoundedNumber(
-  value: unknown,
-  min: number,
-  max: number,
-): number | null {
+function readBoundedNumber(value: unknown, min: number, max: number): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   if (value < min || value > max) return null;
@@ -192,14 +182,17 @@ function parseJsonBody(rawBody: unknown): Record<string, unknown> {
  */
 export function validateStructuredAiContext(
   rawBody: unknown,
-): { ok: true; data: ValidatedAiContext; body: Record<string, unknown> } | { ok: false; error: string } {
+):
+  | { ok: true; data: ValidatedAiContext; body: Record<string, unknown> }
+  | { ok: false; error: string } {
   const body = parseJsonBody(rawBody);
 
   // Explicitly block legacy / proxy raw prompt fields
   if ('prompt' in body) {
     return {
       ok: false,
-      error: 'Raw prompt submissions are not accepted. Send structured air quality context.',
+      error:
+        'Raw prompt submissions are not accepted. Send structured air quality context.',
     };
   }
 
@@ -239,10 +232,7 @@ export function validateStructuredAiContext(
     return { ok: false, error: 'Invalid Indian NAQI category.' };
   }
 
-  const dominantLabel = isAllowedValue(
-    ALLOWED_DOMINANT_LABELS,
-    naqiObj.dominantLabel,
-  )
+  const dominantLabel = isAllowedValue(ALLOWED_DOMINANT_LABELS, naqiObj.dominantLabel)
     ? naqiObj.dominantLabel
     : 'PM2.5';
 
@@ -286,9 +276,7 @@ export function validateStructuredAiContext(
     if (!isRecord(pt)) continue;
     const hourLabel = sanitizeServerText(pt.hourLabelIst, 16);
     const ptAqi = readBoundedNumber(pt.aqi, 0, 500);
-    const ptCat = isAllowedValue(ALLOWED_NAQI_CATEGORIES, pt.category)
-      ? pt.category
-      : '';
+    const ptCat = isAllowedValue(ALLOWED_NAQI_CATEGORIES, pt.category) ? pt.category : '';
     if (hourLabel && ptAqi !== null && ptCat) {
       hourlyParts.push(`${hourLabel}: NAQI ${Math.round(ptAqi)} (${ptCat})`);
     }
@@ -430,8 +418,7 @@ export function extractValidatedGuidanceJson(rawText: string): string {
   const hasSummary =
     typeof parsed.executiveSummary === 'string' &&
     parsed.executiveSummary.trim().length > 0;
-  const hasRoutine =
-    Array.isArray(parsed.routinePlan) && parsed.routinePlan.length > 0;
+  const hasRoutine = Array.isArray(parsed.routinePlan) && parsed.routinePlan.length > 0;
 
   if (!hasSummary || !hasRoutine) {
     throw new Error('502 AI provider JSON missing required guidance fields.');
@@ -493,9 +480,7 @@ export function isFallbackEligibleError(err: unknown): boolean {
 function createGeminiClient(env: AiProviderEnv): GoogleGenAI {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!isConfiguredSecret(apiKey, ['MY_GEMINI_API_KEY']) || !apiKey) {
-    throw new Error(
-      'GEMINI_API_KEY is not configured on the server.',
-    );
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -655,10 +640,7 @@ function readOpenAiMessageContent(payload: OpenAiChatResponse): string {
   return extractTextFromContentField(choice?.delta?.content);
 }
 
-function parseSseDataLine(
-  line: string,
-  providerLabel: string,
-): string {
+function parseSseDataLine(line: string, providerLabel: string): string {
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) {
     return '';
@@ -816,9 +798,7 @@ async function executeOpenAiCompatibleRequest(params: {
     let detail = '';
     const rawErrorText = await response
       .text()
-      .catch((readErr: unknown) =>
-        readErr instanceof Error ? readErr.message : '',
-      );
+      .catch((readErr: unknown) => (readErr instanceof Error ? readErr.message : ''));
     if (rawErrorText.trim().length > 0) {
       try {
         const errData = JSON.parse(rawErrorText) as OpenAiChatResponse;
@@ -879,12 +859,7 @@ async function callOpenAiCompatibleProvider(params: {
   extraBody?: Record<string, unknown>;
   fetchImpl: typeof fetch;
 }): Promise<string> {
-  const {
-    providerLabel,
-    expectJson,
-    stream = false,
-    extraBody,
-  } = params;
+  const { providerLabel, expectJson, stream = false, extraBody } = params;
 
   let result = await executeOpenAiCompatibleRequest({
     ...params,
@@ -937,13 +912,15 @@ function isNimSecondaryModelFailoverEligible(err: unknown): boolean {
   }
 
   return (
-    isFallbackEligibleError(err) ||
-    lower.includes('404') ||
-    lower.includes('not_found')
+    isFallbackEligibleError(err) || lower.includes('404') || lower.includes('not_found')
   );
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error(`504 ${label} timed out after ${timeoutMs}ms.`));
@@ -973,7 +950,9 @@ async function invokeGeminiPrimary(params: {
 
   if (geminiInvoker) {
     const text = await geminiInvoker({ prompt, systemInstruction, expectJson });
-    return expectJson ? extractValidatedGuidanceJson(text) : stripReasoningAndFences(text);
+    return expectJson
+      ? extractValidatedGuidanceJson(text)
+      : stripReasoningAndFences(text);
   }
 
   const ai = createGeminiClient(env);
@@ -1062,8 +1041,7 @@ async function executeWithFallbackChain(params: {
   // Tier 2: OpenRouter — NVIDIA Nemotron 3 Ultra (default :free, fast non-thinking mode)
   if (openRouterKey) {
     attemptedProviders += 1;
-    const openRouterModel =
-      env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+    const openRouterModel = env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
     const referer =
       env.APP_URL && env.APP_URL !== 'MY_APP_URL'
         ? env.APP_URL
@@ -1158,7 +1136,8 @@ async function executeWithFallbackChain(params: {
 }
 
 function formatAiErrorMessage(err: unknown): { status: number; message: string } {
-  const raw = err instanceof Error ? `${err.name}: ${err.message}` : 'Unexpected AI service error.';
+  const raw =
+    err instanceof Error ? `${err.name}: ${err.message}` : 'Unexpected AI service error.';
   const msg = err instanceof Error ? err.message : raw;
   const lower = raw.toLowerCase();
 

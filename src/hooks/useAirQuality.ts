@@ -18,6 +18,12 @@ export interface UseAirQualityResult {
   detectLocation: () => void;
 }
 
+interface AirQualityFetchState {
+  requestKey: string;
+  data: AirQualityData | null;
+  error: string | null;
+}
+
 /**
  * Custom hook managing live Indian city AQI telemetry with automatic request
  * cancellation via AbortController, 15-minute memory caching, and geolocation.
@@ -27,22 +33,22 @@ export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
     INDIAN_CITIES.find((c) => c.id === initialCityId) ?? INDIAN_CITIES[0];
 
   const [selectedCity, setSelectedCity] = useState<IndianCity>(initialCity);
-  const [aqiData, setAqiData] = useState<AirQualityData | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [locating, setLocating] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [geoError, setGeoError] = useState<string | null>(null);
   const [refreshCounter, setRefreshCounter] = useState<number>(0);
+  const [fetchState, setFetchState] = useState<AirQualityFetchState>({
+    requestKey: '',
+    data: null,
+    error: null,
+  });
+  const [locating, setLocating] = useState<boolean>(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   const forceNextRef = useRef<boolean>(false);
+  const activeRequestKey = `${selectedCity.id}:${refreshCounter}`;
 
   useEffect(() => {
     const controller = new AbortController();
     const shouldForce = forceNextRef.current;
     forceNextRef.current = false;
-
-    setLoading(true);
-    setError(null);
 
     fetchLiveAirQuality(selectedCity, {
       signal: controller.signal,
@@ -50,8 +56,7 @@ export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
     })
       .then((data) => {
         if (!controller.signal.aborted) {
-          setAqiData(data);
-          setLoading(false);
+          setFetchState({ requestKey: activeRequestKey, data, error: null });
         }
       })
       .catch((err: unknown) => {
@@ -62,14 +67,21 @@ export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
           err instanceof Error
             ? err.message
             : 'Unable to fetch live air quality readings right now.';
-        setError(message);
-        setLoading(false);
+        setFetchState((prev) => ({
+          requestKey: activeRequestKey,
+          data: prev.data,
+          error: message,
+        }));
       });
 
     return () => {
       controller.abort();
     };
-  }, [selectedCity, refreshCounter]);
+  }, [selectedCity, activeRequestKey]);
+
+  const loading = fetchState.requestKey !== activeRequestKey;
+  const error = fetchState.requestKey === activeRequestKey ? fetchState.error : null;
+  const aqiData = fetchState.data;
 
   const selectCity = useCallback((city: IndianCity) => {
     setGeoError(null);
@@ -102,9 +114,7 @@ export function useAirQuality(initialCityId = 'delhi'): UseAirQualityResult {
       (geoErr) => {
         setLocating(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setGeoError(
-            'Location permission denied. Please choose a city from the list.',
-          );
+          setGeoError('Location permission denied. Please choose a city from the list.');
         } else {
           setGeoError(
             'Could not determine your location. Please select a city manually.',

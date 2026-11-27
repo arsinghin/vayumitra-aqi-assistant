@@ -1,9 +1,6 @@
 import type { ApiRequest, ApiResponse } from './_lib/httpTypes.ts';
 import { readQueryString } from './_lib/httpTypes.ts';
-import {
-  sanitizeCitySearchQuery,
-  searchIndianCities,
-} from './_lib/citySearchHandler.ts';
+import { sanitizeCitySearchQuery, searchIndianCities } from './_lib/citySearchHandler.ts';
 import {
   applyApiSecurityHeaders,
   checkRateLimit,
@@ -13,10 +10,7 @@ import {
 const CITY_SEARCH_RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
 
-export default async function handler(
-  req: ApiRequest,
-  res: ApiResponse,
-): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   applyApiSecurityHeaders(res, 'no-store');
 
   if (req.method !== 'GET') {

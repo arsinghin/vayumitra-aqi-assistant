@@ -1,9 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import type {
-  LanguageCode,
-  PollutantKey,
-  PollutantSubIndex,
-} from '../types/airQuality';
+import type { LanguageCode, PollutantKey, PollutantSubIndex } from '../types/airQuality';
 import {
   getNaqiCategoryLabel,
   getNaqiVisualTokens,

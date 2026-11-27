@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to **VayuMitra** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Open-source governance and engineering suite (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `.editorconfig`, `.nvmrc`, GitHub Issue & PR templates, Dependabot, and GitHub Actions CI workflow).
+- Oxlint TypeScript 7 + React linting configuration (`.oxlintrc.json`) and Prettier formatting rules (`.prettierrc`, `.prettierignore`).
+- Expanded Vitest coverage across utility formatters, `safeFetchJson`, `/api/air-quality` handler, and rendered React components (`ActionPlanReadyCard`, `AirQualityHero`, `ErrorBoundary`).
+
+### Changed
+
+- Switched AI Action Plan generation to be strictly on-demand: initial load, town/city search, GPS detection, preset selection, and profile/language updates fetch live AQI telemetry only and wait for an explicit **Generate Action Plan** click.
+
+## [1.0.0] - 2026-11-27
+
+### Added
+
+- Live pan-India air quality monitoring via Open-Meteo Air Quality and optional OpenAQ v3 ground stations with deterministic CPCB Indian NAQI sub-index calculation and 12-hour IST trajectory chart.
+- Pan-India city/town search combobox with debounced geocoding, quick-select metro list, browser geolocation, and four evaluator scenario presets.
+- Bilingual English and Hindi (`हिंदी`) interface with WCAG 2.1 AA landmarks, `aria-live` / `aria-busy` announcements, and explicit `Sensor Unavailable` handling when all five pollutant sensors are offline.
+- 3-tier resilient server-side AI failover (`Gemini` → `OpenRouter` → `NVIDIA NIM` SSE streaming with fast Lightning backup) powering the Low-Emission Daily Routine Planner, Indoor Air Quality (IAQ) Hacks, Sustainable Alternatives, RWA Community Bulletin, and Context-Aware Follow-Up Q&A.
+- Vercel Serverless Functions (`/api/*`) and local Express + Vite dev server with same-origin checks, per-IP rate limiting, 16 KB body caps, and CSP security headers.

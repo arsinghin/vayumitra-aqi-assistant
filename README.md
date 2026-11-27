@@ -1,12 +1,29 @@
 # VayuMitra — Urban Air Quality Assistant
 
+[![CI](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6.svg)](tsconfig.json)
+[![React](https://img.shields.io/badge/React-19-149eca.svg)](package.json)
+
 VayuMitra is a production-grade, accessible React + TypeScript web application built for Indian families, commuters, seniors, and Resident Welfare Associations (RWAs) to turn real-time Indian air quality readings into practical, low-emission daily decisions.
+
+## Key Capabilities
+
+- **Telemetry-First Live Pan-India AQI**: Loads real-time pollutant readings (`PM2.5`, `PM10`, `NO₂`, `CO`, `O₃`), deterministic CPCB Indian NAQI scores, and a 12-hour IST trajectory for any Indian town or city (via pan-India search, quick-select metros, GPS location, or sample scenarios).
+- **Strictly On-Demand AI Action Plan**: Initial page loads, city/town searches, GPS lookups, preset clicks, and household/language updates fetch live AQI telemetry only—zero background AI calls are dispatched until the user explicitly clicks **Generate Action Plan**.
+- **3 Actionable Guidance Pillars**:
+  1. **Low-Emission Daily Routine Planner** (Morning / Afternoon / Evening outdoor safety windows, commute-mode shifts, and trip-chaining advice).
+  2. **Indoor Air Quality (IAQ) Action Hacks** tailored to whether the household owns an air purifier.
+  3. **Sustainable Alternatives & Community Bulletin** with quantified *Why & Direct Impact* metrics and one-click clipboard copy for RWA sharing.
+- **Context-Aware Follow-Up Q&A**: User-triggered practical Q&A grounded in the currently loaded town's live readings and household profile.
+- **Bilingual & Accessible (WCAG 2.1 AA)**: Full English and Hindi (`हिंदी`) interface with semantic landmarks, `aria-live` / `aria-busy` regions, keyboard-accessible combobox, and explicit **Sensor Unavailable** resilience when all sensors are offline.
 
 ## System Architecture & Data Flow
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
 │  React 19 + TypeScript SPA (src/) — ZERO Browser API Keys / ZERO Secrets  │
+│  • Telemetry-first live AQI Hero + strictly on-demand AI Action Plan CTA  │
 │  • Memoized Workspace Sections + WAI-ARIA Combobox + aria-live / aria-busy │
 │  • Bounded LRU 15-min TTL Caches (AQI + 10-pt AQI Bucket AI Deduplication) │
 │  • Typed ServiceError Layer + Runtime JSON Validation + AbortController    │
@@ -39,8 +56,8 @@ $$I_p = \text{round}\left(\frac{I_{\text{Hi}} - I_{\text{Lo}}}{BP_{\text{Hi}} - 
 
 $$\text{NAQI} = \max_{p \in \{\text{PM2.5}, \text{PM10}, \text{NO}_2, \text{CO}, \text{O}_3\}} I_p$$
 
-- **Null-Sensor Resilience:** Missing or non-finite pollutant fields return `null` (rendered cleanly as `—` / `Not reported`, never `NaN` or `0`). If all five sensors are offline simultaneously (`hasValidReading: false`), VayuMitra displays a neutral **Sensor Unavailable** badge rather than a misleading `0 Good` score.
-- **6 CPCB Bands:** `0–50` Good · `51–100` Satisfactory · `101–200` Moderate · `201–300` Poor · `301–400` Very Poor · `401–500` Severe.
+- **Null-Sensor Resilience**: Missing or non-finite pollutant fields return `null` (rendered cleanly as `—` / `Not reported`, never `NaN` or `0`). If all five sensors are offline simultaneously (`hasValidReading: false`), VayuMitra displays a neutral **Sensor Unavailable** badge and disables AI plan generation rather than showing a misleading `0 Good` score.
+- **6 CPCB Bands**: `0–50` Good · `51–100` Satisfactory · `101–200` Moderate · `201–300` Poor · `301–400` Very Poor · `401–500` Severe.
 
 ## API Endpoints & Data Sources
 
@@ -52,20 +69,47 @@ $$\text{NAQI} = \max_{p \in \{\text{PM2.5}, \text{PM10}, \text{NO}_2, \text{CO},
 | `/api/ask` | `POST` | 3-tier AI chain (Gemini → OpenRouter → NVIDIA NIM) | Delimiter-hardened Q&A (`3..300` chars), 16 KB cap, 12 req/min/IP |
 | `/api/health` | `GET` | Local server readiness check | `no-store` JSON health status |
 
-## Prompt Engineering & Resilient AI Strategy (`api/_lib/geminiHandler.ts`)
+## Prompt Engineering & Resilient AI Strategy
 
-- **Strict Server-Side Prompt Assembly:** Clients send only validated telemetry numbers and allowlisted profile enums—never raw `prompt` strings. All text inputs strip ASCII control characters and `<`/`>` delimiter characters before interpolation, isolating user follow-up questions inside `<user_question>...</user_question>` tags.
-- **Structured JSON Schema & Concise Token Budget:**
-  - **Tier 1 (Primary):** `@google/genai` (`gemini-4-hydrogen`, `ThinkingLevel.LOW`) using native `responseSchema` structured JSON with a 15-second timeout.
-  - **Tier 2 (Fallback 1):** OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` (overridable via `OPENROUTER_MODEL`) with fast non-thinking parameters (`reasoning.enabled: false`) and a compact minified JSON contract.
-  - **Tier 3 (Fallback 2):** NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` (overridable via `NVIDIA_NIM_MODEL`) using server-side **SSE streaming (`stream: true`)** that ignores `delta.reasoning_content`, retries once without extra kwargs on HTTP `400`/`422`, and automatically fails over on the same `NVIDIA_NIM_API_KEY` to `nvidia/nemotron-3.5-lightning-30b-a3b` if the 550B endpoint stalls or times out.
-- **Unconfigured Tier Skipping & Auth Cascade:** Missing provider keys are skipped automatically (deploying with only `NVIDIA_NIM_API_KEY` or `OPENROUTER_API_KEY` works out of the box), and configured tiers cascade on `401`/`403`, `429`, `5xx`, timeouts, or malformed JSON.
-- **3 Actionable Guidance Pillars:** Morning/Afternoon/Evening Low-Emission Routine Planner (commute shifts + trip-chaining), Indoor Air Quality (IAQ) Action Hacks explicitly conditioned on HEPA air purifier ownership (purifier scheduling, ventilation windows, draft sealing, wet mopping, indoor plants), and Sustainable Alternatives with quantified *Why & Direct Impact* justifications—plus a shareable RWA Smog Bulletin and bilingual English / Hindi (हिंदी) UI.
+- **Strict Server-Side Prompt Assembly** (`api/_lib/geminiHandler.ts`): Clients send only validated telemetry numbers and allowlisted profile enums—never raw prompt strings. Text inputs strip ASCII control characters and `<` / `>` delimiter characters before interpolation, isolating user follow-up questions inside `<user_question>...</user_question>` tags.
+- **3-Tier Failover Chain**:
+  - **Tier 1 (Primary)**: `@google/genai` (`gemini-4-hydrogen`, `ThinkingLevel.LOW`) using native `responseSchema` structured JSON with a 15-second timeout.
+  - **Tier 2 (Fallback 1)**: OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` (overridable via `OPENROUTER_MODEL`) with fast non-thinking parameters (`reasoning.enabled: false`) and a compact minified JSON contract.
+  - **Tier 3 (Fallback 2)**: NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` (overridable via `NVIDIA_NIM_MODEL`) using server-side **SSE streaming (`stream: true`)** that ignores `delta.reasoning_content`, retries once without extra kwargs on HTTP `400`/`422`, and automatically fails over on the same `NVIDIA_NIM_API_KEY` to `nvidia/nemotron-3.5-lightning-30b-a3b` if the 550B endpoint stalls or times out.
+- **Unconfigured Tier Skipping & Auth Cascade**: Missing provider keys are skipped automatically (deploying with only `NVIDIA_NIM_API_KEY` or `OPENROUTER_API_KEY` works out of the box), and configured tiers cascade on `401`/`403`, `429`, `5xx`, timeouts, or malformed JSON.
 
-## Accessibility & Performance
+## Local Development
 
-- **WCAG 2.1 AA:** Semantic HTML5 landmarks (`<header>`, `<nav>`, `<main>`, `<section>`, `<footer>`), skip-to-content link, explicit `<label htmlFor>` bindings, `aria-live="polite"` regions, `aria-busy` on every loading/refreshing container, `Escape` dismissal on the city combobox, and icon + text indicators alongside every color badge.
-- **Caching & Memoization:** Bounded 50-entry LRU caches with 15-minute TTLs on both AQI telemetry and 10-point AQI bucketed AI guidance, `AbortController` request cancellation across all hooks, 280ms debounced city search, and `React.memo` on all major workspace sections.
+### Prerequisites
+
+- **Node.js** `>= 20` (Node 22 LTS pinned in `.nvmrc`)
+- **npm** `>= 10`
+
+### Quick Start
+
+```bash
+git clone https://github.com/arsinghin/vayumitra-aqi-assistant.git
+cd vayumitra-aqi-assistant
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. Configure **at least one** server-only AI provider key in `.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_NIM_API_KEY`) to enable on-demand Action Plans and Follow-Up Q&A. Live AQI monitoring works immediately with zero API keys via Open-Meteo.
+
+### Available Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Starts the Express + Vite full-stack dev server on port 3000 |
+| `npm run build` | Builds the production frontend bundle into `dist/` |
+| `npm run typecheck` | Runs strict TypeScript type-checking (`tsc --noEmit`) |
+| `npm run lint` | Runs strict TypeScript checking + Oxlint across the entire repo |
+| `npm run format` | Auto-formats code using Prettier |
+| `npm run format:check` | Verifies Prettier formatting without modifying files |
+| `npm test` | Runs the Vitest unit, API handler, and React component test suite |
+| `npm run test:coverage` | Runs Vitest with V8 coverage reporting (`coverage/`) |
+| `npm run verify` | Runs full CI parity locally (`format:check`, `lint`, `test`, `build`) |
 
 ## Deploying to Vercel
 
@@ -77,10 +121,13 @@ $$\text{NAQI} = \max_{p \in \{\text{PM2.5}, \text{PM10}, \text{NO}_2, \text{CO},
    - `OPENAQ_API_KEY` (optional) — OpenAQ v3 ground-station API key
 3. Deploy. All credentials remain strictly inside Vercel Serverless Functions.
 
-## Local Development & Verification
+## Project Governance & Community
 
-1. Copy `.env.example` to `.env` and configure at least one AI provider key (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_NIM_API_KEY`).
-2. Install dependencies: `npm install`
-3. Start the full-stack dev server on port 3000: `npm run dev`
-4. Run the Vitest unit test suite: `npm test`
-5. Run strict TypeScript type-check & production build: `npm run lint && npm run build`
+- **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, coding standards, Conventional Commits, and PR expectations.
+- **Security**: See [SECURITY.md](SECURITY.md) for security guarantees and private vulnerability reporting via GitHub Security Advisories.
+- **Code of Conduct**: Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Changelog**: Track releases in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+Released under the [MIT License](LICENSE) — Copyright © 2026 `arsinghin`.

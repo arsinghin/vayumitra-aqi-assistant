@@ -136,9 +136,7 @@ export async function searchIndianCities(
 
   const rawPayload: unknown = await response.json();
   const rawResults =
-    isRecord(rawPayload) && Array.isArray(rawPayload.results)
-      ? rawPayload.results
-      : [];
+    isRecord(rawPayload) && Array.isArray(rawPayload.results) ? rawPayload.results : [];
 
   const seenKeys = new Set<string>();
   const cities: ServerIndianCity[] = [];

@@ -55,9 +55,7 @@ function IndoorAndAlternativesSectionComponent({
       className="grid grid-cols-1 lg:grid-cols-2 gap-6"
     >
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <h2 className="text-lg font-bold text-slate-900">
-          {copy.indoorSectionTitle}
-        </h2>
+        <h2 className="text-lg font-bold text-slate-900">{copy.indoorSectionTitle}</h2>
 
         <ol className="divide-y divide-slate-100">
           {guidance.indoorHacks.map((hack, index) => (
@@ -135,6 +133,4 @@ function IndoorAndAlternativesSectionComponent({
   );
 }
 
-export const IndoorAndAlternativesSection = memo(
-  IndoorAndAlternativesSectionComponent,
-);
+export const IndoorAndAlternativesSection = memo(IndoorAndAlternativesSectionComponent);

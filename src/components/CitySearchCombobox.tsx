@@ -58,14 +58,18 @@ function CitySearchComboboxComponent({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  useEffect(() => {
-    setHighlightedIndex(combinedSuggestions.length > 0 ? 0 : -1);
-  }, [combinedSuggestions]);
+  const safeHighlightedIndex =
+    combinedSuggestions.length === 0
+      ? -1
+      : highlightedIndex >= 0 && highlightedIndex < combinedSuggestions.length
+        ? highlightedIndex
+        : 0;
 
   const selectSuggestion = (city: IndianCity): void => {
     onChooseCity(city);
     resetSearch();
     setDropdownOpen(false);
+    setHighlightedIndex(0);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -79,21 +83,23 @@ function CitySearchComboboxComponent({
     }
     if (event.key === 'ArrowDown' && combinedSuggestions.length > 0) {
       event.preventDefault();
-      setHighlightedIndex((prev) => (prev + 1) % combinedSuggestions.length);
+      setHighlightedIndex((safeHighlightedIndex + 1) % combinedSuggestions.length);
       return;
     }
     if (event.key === 'ArrowUp' && combinedSuggestions.length > 0) {
       event.preventDefault();
-      setHighlightedIndex((prev) =>
-        prev <= 0 ? combinedSuggestions.length - 1 : prev - 1,
+      setHighlightedIndex(
+        safeHighlightedIndex <= 0
+          ? combinedSuggestions.length - 1
+          : safeHighlightedIndex - 1,
       );
       return;
     }
     if (event.key === 'Enter' && dropdownOpen && combinedSuggestions.length > 0) {
       event.preventDefault();
       const target =
-        highlightedIndex >= 0 && highlightedIndex < combinedSuggestions.length
-          ? combinedSuggestions[highlightedIndex]
+        safeHighlightedIndex >= 0 && safeHighlightedIndex < combinedSuggestions.length
+          ? combinedSuggestions[safeHighlightedIndex]
           : combinedSuggestions[0];
       if (target) {
         selectSuggestion(target);
@@ -104,9 +110,9 @@ function CitySearchComboboxComponent({
   const showSuggestions = dropdownOpen && searchInput.trim().length > 0;
   const activeOptionId =
     showSuggestions &&
-    highlightedIndex >= 0 &&
-    highlightedIndex < combinedSuggestions.length
-      ? `city-option-${combinedSuggestions[highlightedIndex].id}`
+    safeHighlightedIndex >= 0 &&
+    safeHighlightedIndex < combinedSuggestions.length
+      ? `city-option-${combinedSuggestions[safeHighlightedIndex].id}`
       : undefined;
 
   return (
@@ -181,13 +187,16 @@ function CitySearchComboboxComponent({
               onMouseEnter={() => setHighlightedIndex(idx)}
               onClick={() => selectSuggestion(city)}
               className={`w-full min-h-[40px] px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                idx === highlightedIndex
+                idx === safeHighlightedIndex
                   ? 'bg-teal-50 text-teal-950'
                   : 'bg-white text-slate-900 hover:bg-slate-50'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                <MapPin
+                  className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="truncate text-sm font-medium">
                   {language === 'hi' && city.nameHi !== city.name
                     ? `${city.nameHi} (${city.name})`
@@ -202,7 +211,10 @@ function CitySearchComboboxComponent({
 
           {searchingRemote && (
             <div className="px-3 py-2.5 text-xs text-slate-500 flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700" aria-hidden="true" />
+              <Loader2
+                className="w-3.5 h-3.5 animate-spin text-teal-700"
+                aria-hidden="true"
+              />
               <span>{copy.citySearching}</span>
             </div>
           )}

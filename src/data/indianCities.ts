@@ -170,10 +170,7 @@ export const EVALUATOR_PRESETS: readonly EvaluatorPreset[] = [
  * Finds the nearest known Indian city to given coordinates, or returns a custom
  * city object if farther than 60 km from any pre-listed city.
  */
-export function resolveCityFromCoords(
-  latitude: number,
-  longitude: number,
-): IndianCity {
+export function resolveCityFromCoords(latitude: number, longitude: number): IndianCity {
   let nearest: IndianCity = INDIAN_CITIES[0];
   let minDistSq = Number.POSITIVE_INFINITY;
 

@@ -1,0 +1,7 @@
+.aistudio/
+dist/
+coverage/
+node_modules/
+bun.lock
+package-lock.json
+*.md

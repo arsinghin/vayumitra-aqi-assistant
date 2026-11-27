@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AirQualityData, UserProfile } from '../types/airQuality';
-import {
-  buildActiveContextKey,
-  canGenerateGuidanceForCity,
-} from './useRecommendations';
+import { buildActiveContextKey, canGenerateGuidanceForCity } from './useRecommendations';
 
 const BASE_PROFILE: UserProfile = {
   persona: 'parents_young_children',

@@ -11,10 +11,7 @@ const AI_RATE_LIMIT = 12;
 const RATE_WINDOW_MS = 60_000;
 const MAX_PAYLOAD_BYTES = 16_384;
 
-export default async function handler(
-  req: ApiRequest,
-  res: ApiResponse,
-): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   applyApiSecurityHeaders(res, 'no-store');
 
   if (req.method !== 'POST') {

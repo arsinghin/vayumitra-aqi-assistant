@@ -5,12 +5,7 @@
 export type PollutantKey = 'pm25' | 'pm10' | 'no2' | 'co' | 'o3';
 
 export type NaqiCategory =
-  | 'Good'
-  | 'Satisfactory'
-  | 'Moderate'
-  | 'Poor'
-  | 'Very Poor'
-  | 'Severe';
+  'Good' | 'Satisfactory' | 'Moderate' | 'Poor' | 'Very Poor' | 'Severe';
 
 export type LanguageCode = 'en' | 'hi';
 
@@ -21,11 +16,7 @@ export type HouseholdPersona =
   | 'student_athlete'
   | 'rwa_coordinator';
 
-export type CommuteMode =
-  | 'car'
-  | 'two_wheeler'
-  | 'metro_transit'
-  | 'walk_cycle';
+export type CommuteMode = 'car' | 'two_wheeler' | 'metro_transit' | 'walk_cycle';
 
 export type RoutineFocus = 'morning' | 'afternoon' | 'evening';
 

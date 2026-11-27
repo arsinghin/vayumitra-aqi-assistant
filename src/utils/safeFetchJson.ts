@@ -96,11 +96,10 @@ function parseJsonOrThrow(
     return JSON.parse(rawText) as unknown;
   } catch {
     if (!responseOk) {
-      throw new ServiceError(
-        `${serviceLabel} returned HTTP ${status}.`,
-        'HTTP_ERROR',
-        { status, retryable: status >= HTTP_SERVER_ERROR_MIN },
-      );
+      throw new ServiceError(`${serviceLabel} returned HTTP ${status}.`, 'HTTP_ERROR', {
+        status,
+        retryable: status >= HTTP_SERVER_ERROR_MIN,
+      });
     }
     throw new ServiceError(
       `${serviceLabel} returned an unexpected response format. Please try again.`,
