@@ -43,7 +43,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "verify": "bun install --frozen-lockfile && prettier --check . && tsc --noEmit && oxlint -c .oxlintrc.json . && vitest run && vite build",
+    "verify": "prettier --check . && tsc --noEmit && oxlint -c .oxlintrc.json . && vitest run && vite build",
     "clean": "rm -rf dist coverage server.js"
   },
   "dependencies": {

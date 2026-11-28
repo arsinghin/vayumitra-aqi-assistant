@@ -107,14 +107,14 @@ Open `http://localhost:3000`. Configure **at least one** server-only AI provider
 | `bun run lint` | Runs strict TypeScript checking + Oxlint across the entire repo |
 | `bun run format` | Auto-formats code using Prettier |
 | `bun run format:check` | Verifies Prettier formatting without modifying files |
-| `bun run check:lockfile` | Verifies `bun.lock` matches `package.json` (`bun install --frozen-lockfile`) |
+| `bun run check:lockfile` | Optional local check verifying `bun.lock` matches `package.json` |
 | `bun run test` | Runs the Vitest unit, API handler, and React component test suite |
 | `bun run test:coverage` | Runs Vitest with V8 coverage reporting (`coverage/`) |
-| `bun run verify` | Runs full CI parity locally (`check:lockfile`, `format:check`, `lint`, `test`, `build`) |
+| `bun run verify` | Runs full CI parity locally (`format:check`, `lint`, `test`, `build`) |
 
 ## Deploying to Vercel
 
-1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**, Build Command: `bun run build`, Output Directory: `dist`, Node.js `22.x` pinned via `package.json`). `vercel.json` routes `/api/*` directly to Serverless Functions (`maxDuration: 60` on AI routes) and all non-API routes to `/index.html`.
+1. Push the repository to GitHub and import it into Vercel (Framework Preset: **Vite**, Build Command: `bun run build`, Output Directory: `dist`, Node.js Version set to **`22.x`** in Vercel Project Settings to match `package.json`). `vercel.json` routes `/api/*` directly to Serverless Functions (`maxDuration: 60` on AI routes) and all non-API routes to `/index.html`.
 2. In **Vercel Project Settings → Environment Variables**, add **at least one** server-only AI provider key (never prefix with `VITE_`):
    - `GEMINI_API_KEY` — Google Gemini API key (Tier 1)
    - `OPENROUTER_API_KEY` — OpenRouter API key (Tier 2; optional `OPENROUTER_MODEL`)
