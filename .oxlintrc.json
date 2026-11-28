@@ -6,8 +6,11 @@
     "suspicious": "warn"
   },
   "rules": {
+    "eqeqeq": ["error", "always"],
     "no-console": "error",
     "no-control-regex": "off",
+    "no-var": "error",
+    "prefer-const": "error",
     "typescript/no-explicit-any": "error",
     "no-unused-vars": [
       "error",

@@ -1,9 +1,9 @@
-import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServerApp } from './server';
 
-describe('Express server Express 4/5 compatibility & API boundaries', () => {
+describe('Express server Express 5 compatibility & unified API routing', () => {
   let server: Server;
   let baseUrl = '';
 
@@ -42,14 +42,28 @@ describe('Express server Express 4/5 compatibility & API boundaries', () => {
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
   });
 
-  it('returns 405 JSON for disallowed HTTP methods on known API routes', async () => {
+  it('returns 405 JSON for disallowed HTTP methods via the shared API handlers', async () => {
     const postHealth = await fetch(`${baseUrl}/api/health`, { method: 'POST' });
     expect(postHealth.status).toBe(405);
-    expect(await postHealth.json()).toEqual({ error: 'Method not allowed.' });
+    expect(await postHealth.json()).toEqual({ error: 'Method not allowed' });
 
     const getRecommendations = await fetch(`${baseUrl}/api/recommendations`);
     expect(getRecommendations.status).toBe(405);
-    expect(await getRecommendations.json()).toEqual({ error: 'Method not allowed.' });
+    expect(await getRecommendations.json()).toEqual({ error: 'Method not allowed' });
+  });
+
+  it('adapts query parameters cleanly to shared /api/cities and /api/air-quality handlers', async () => {
+    const shortCityQuery = await fetch(`${baseUrl}/api/cities?q=a`);
+    expect(shortCityQuery.status).toBe(400);
+    expect(await shortCityQuery.json()).toEqual({
+      error: 'Enter at least 2 characters to search Indian cities.',
+    });
+
+    const invalidCoords = await fetch(`${baseUrl}/api/air-quality?lat=999&lon=77.2`);
+    expect(invalidCoords.status).toBe(400);
+    expect(await invalidCoords.json()).toEqual({
+      error: 'Invalid coordinates. Provide numeric lat (-90..90) and lon (-180..180).',
+    });
   });
 
   it('returns 404 JSON for unknown /api paths including bare /api', async () => {

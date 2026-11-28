@@ -7,47 +7,52 @@ import express, {
 } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  fetchServerAirQuality,
-  sanitizeCityLabel,
-  validateCoordinates,
-} from './api/_lib/airQualityHandler.ts';
-import {
-  sanitizeCitySearchQuery,
-  searchIndianCities,
-} from './api/_lib/citySearchHandler.ts';
-import {
-  handleAskRequest,
-  handleRecommendationsRequest,
-} from './api/_lib/geminiHandler.ts';
-import type { ApiRequest, ApiResponse, HeaderValue } from './api/_lib/httpTypes.ts';
-import {
-  applyApiSecurityHeaders,
-  checkRateLimit,
-  validateJsonPayload,
-  verifySameOrigin,
-} from './api/_lib/security.ts';
+import airQualityHandler from './api/air-quality.ts';
+import askHandler from './api/ask.ts';
+import citiesHandler from './api/cities.ts';
+import healthHandler from './api/health.ts';
+import recommendationsHandler from './api/recommendations.ts';
+import type {
+  ApiRequest,
+  ApiResponse,
+  HeaderValue,
+  QueryValue,
+} from './api/_lib/httpTypes.ts';
+import { applyApiSecurityHeaders } from './api/_lib/security.ts';
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirPath = path.dirname(currentFilePath);
 
 const PORT = Number(process.env.PORT) || 3000;
-const AI_RATE_LIMIT = 12;
-const AIR_QUALITY_RATE_LIMIT = 40;
-const CITY_SEARCH_RATE_LIMIT = 60;
-const RATE_WINDOW_MS = 60_000;
-const MAX_PAYLOAD_BYTES = 16_384;
 
 const PRODUCTION_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
+function toApiQuery(rawQuery: Request['query']): Record<string, QueryValue> {
+  const query: Record<string, QueryValue> = {};
+  for (const [key, value] of Object.entries(rawQuery)) {
+    if (typeof value === 'string') {
+      query[key] = value;
+    } else if (Array.isArray(value)) {
+      const stringItems = value.filter(
+        (item): item is string => typeof item === 'string',
+      );
+      if (stringItems.length > 0) {
+        query[key] = stringItems;
+      }
+    }
+  }
+  return query;
+}
+
 function toApiRequest(req: Request): ApiRequest {
   const headers: Record<string, HeaderValue> = {};
-  for (const [k, v] of Object.entries(req.headers)) {
-    headers[k] = v;
+  for (const [key, value] of Object.entries(req.headers)) {
+    headers[key] = value;
   }
   return {
     method: req.method,
+    query: toApiQuery(req.query),
     headers,
     body: req.body,
     socket: {
@@ -57,10 +62,10 @@ function toApiRequest(req: Request): ApiRequest {
 }
 
 function toApiResponse(res: Response): ApiResponse {
-  return {
+  const apiRes: ApiResponse = {
     status: (code: number) => {
       res.status(code);
-      return toApiResponse(res);
+      return apiRes;
     },
     json: (body: unknown) => {
       res.json(body);
@@ -68,6 +73,19 @@ function toApiResponse(res: Response): ApiResponse {
     setHeader: (name: string, value: string) => {
       res.setHeader(name, value);
     },
+  };
+  return apiRes;
+}
+
+type SharedApiHandler = (req: ApiRequest, res: ApiResponse) => void | Promise<void>;
+
+/**
+ * Adapts framework-agnostic Vercel Serverless API handlers directly onto Express,
+ * keeping local dev/prod routing 100% identical to production Vercel deployments.
+ */
+function adaptApiHandler(handler: SharedApiHandler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    Promise.resolve(handler(toApiRequest(req), toApiResponse(res))).catch(next);
   };
 }
 
@@ -117,183 +135,16 @@ export async function createServerApp(
     },
   );
 
-  app.get('/api/health', (_req: Request, res: Response) => {
+  // Delegate every API route directly to the shared Vercel Serverless handlers
+  app.all('/api/health', adaptApiHandler(healthHandler));
+  app.all('/api/cities', adaptApiHandler(citiesHandler));
+  app.all('/api/air-quality', adaptApiHandler(airQualityHandler));
+  app.all('/api/recommendations', adaptApiHandler(recommendationsHandler));
+  app.all('/api/ask', adaptApiHandler(askHandler));
+
+  // Strict JSON 404 boundary for all unknown /api/* paths (Express 4 & 5 compatible)
+  app.use('/api', (_req: Request, res: Response) => {
     applyApiSecurityHeaders(toApiResponse(res), 'no-store');
-    res.status(200).json({ status: 'ok' });
-  });
-
-  app.get('/api/cities', async (req: Request, res: Response) => {
-    const apiReq = toApiRequest(req);
-    const apiRes = toApiResponse(res);
-    applyApiSecurityHeaders(apiRes, 'no-store');
-
-    const originCheck = verifySameOrigin(apiReq);
-    if (!originCheck.allowed) {
-      res.status(403).json({ error: originCheck.reason ?? 'Forbidden origin.' });
-      return;
-    }
-
-    const rate = checkRateLimit(apiReq, 'cities', CITY_SEARCH_RATE_LIMIT, RATE_WINDOW_MS);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({
-        error: `Too many city searches. Please retry in ${rate.retryAfterSeconds}s.`,
-      });
-      return;
-    }
-
-    const query = sanitizeCitySearchQuery(
-      typeof req.query.q === 'string' ? req.query.q : undefined,
-    );
-    if (query.length < 2) {
-      res.status(400).json({
-        error: 'Enter at least 2 characters to search Indian cities.',
-      });
-      return;
-    }
-
-    try {
-      const cities = await searchIndianCities(query);
-      applyApiSecurityHeaders(apiRes, 's-maxage=86400, stale-while-revalidate=604800');
-      res.status(200).json({ cities });
-    } catch {
-      res.status(502).json({
-        error: 'Unable to search Indian cities right now. Please try again.',
-      });
-    }
-  });
-
-  app.get('/api/air-quality', async (req: Request, res: Response) => {
-    const apiReq = toApiRequest(req);
-    const apiRes = toApiResponse(res);
-    applyApiSecurityHeaders(apiRes, 'no-store');
-
-    const originCheck = verifySameOrigin(apiReq);
-    if (!originCheck.allowed) {
-      res.status(403).json({ error: originCheck.reason ?? 'Forbidden origin.' });
-      return;
-    }
-
-    const rate = checkRateLimit(
-      apiReq,
-      'air-quality',
-      AIR_QUALITY_RATE_LIMIT,
-      RATE_WINDOW_MS,
-    );
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({
-        error: `Too many air quality requests. Please retry in ${rate.retryAfterSeconds}s.`,
-      });
-      return;
-    }
-
-    const rawLat = typeof req.query.lat === 'string' ? req.query.lat : '';
-    const rawLon = typeof req.query.lon === 'string' ? req.query.lon : '';
-    const cityName = sanitizeCityLabel(
-      typeof req.query.city === 'string' ? req.query.city : undefined,
-    );
-
-    const coords = validateCoordinates(rawLat, rawLon);
-    if (!coords) {
-      res.status(400).json({
-        error: 'Invalid coordinates. Provide numeric lat (-90..90) and lon (-180..180).',
-      });
-      return;
-    }
-
-    try {
-      const payload = await fetchServerAirQuality(coords.latitude, coords.longitude, {
-        cityName: cityName || undefined,
-      });
-      applyApiSecurityHeaders(apiRes, 's-maxage=300, stale-while-revalidate=600');
-      res.status(200).json(payload);
-    } catch {
-      res.status(502).json({
-        error: 'Unable to retrieve live air quality data right now. Please try again.',
-      });
-    }
-  });
-
-  app.post('/api/recommendations', async (req: Request, res: Response) => {
-    const apiReq = toApiRequest(req);
-    const apiRes = toApiResponse(res);
-    applyApiSecurityHeaders(apiRes, 'no-store');
-
-    const originCheck = verifySameOrigin(apiReq);
-    if (!originCheck.allowed) {
-      res.status(403).json({ error: originCheck.reason ?? 'Forbidden origin.' });
-      return;
-    }
-
-    const payloadCheck = validateJsonPayload(apiReq, MAX_PAYLOAD_BYTES);
-    if (!payloadCheck.allowed) {
-      res.status(payloadCheck.status).json({
-        error: payloadCheck.error ?? 'Invalid request payload.',
-      });
-      return;
-    }
-
-    const rate = checkRateLimit(apiReq, 'recommendations', AI_RATE_LIMIT, RATE_WINDOW_MS);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({
-        error: `Too many guidance requests. Please wait ${rate.retryAfterSeconds}s and try again.`,
-      });
-      return;
-    }
-
-    const result = await handleRecommendationsRequest(req.body);
-    res.status(result.status).json(result.body);
-  });
-
-  app.post('/api/ask', async (req: Request, res: Response) => {
-    const apiReq = toApiRequest(req);
-    const apiRes = toApiResponse(res);
-    applyApiSecurityHeaders(apiRes, 'no-store');
-
-    const originCheck = verifySameOrigin(apiReq);
-    if (!originCheck.allowed) {
-      res.status(403).json({ error: originCheck.reason ?? 'Forbidden origin.' });
-      return;
-    }
-
-    const payloadCheck = validateJsonPayload(apiReq, MAX_PAYLOAD_BYTES);
-    if (!payloadCheck.allowed) {
-      res.status(payloadCheck.status).json({
-        error: payloadCheck.error ?? 'Invalid request payload.',
-      });
-      return;
-    }
-
-    const rate = checkRateLimit(apiReq, 'ask', AI_RATE_LIMIT, RATE_WINDOW_MS);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({
-        error: `Too many questions sent. Please wait ${rate.retryAfterSeconds}s and try again.`,
-      });
-      return;
-    }
-
-    const result = await handleAskRequest(req.body);
-    res.status(result.status).json(result.body);
-  });
-
-  // Strict JSON boundary for all unmatched /api/* paths or wrong HTTP methods
-  // Uses prefix middleware instead of unnamed '*' wildcards for Express 4 & 5 compatibility
-  app.use('/api', (req: Request, res: Response) => {
-    applyApiSecurityHeaders(toApiResponse(res), 'no-store');
-    const fullPath = `${req.baseUrl}${req.path}`.replace(/\/+$/, '') || '/api';
-    const knownPostOnly = fullPath === '/api/recommendations' || fullPath === '/api/ask';
-    const knownGetOnly =
-      fullPath === '/api/health' ||
-      fullPath === '/api/cities' ||
-      fullPath === '/api/air-quality';
-
-    if (knownPostOnly || knownGetOnly) {
-      res.status(405).json({ error: 'Method not allowed.' });
-      return;
-    }
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 

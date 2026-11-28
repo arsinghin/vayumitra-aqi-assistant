@@ -20,6 +20,12 @@ export default defineConfig({
         'src/types/**',
         'api/_lib/httpTypes.ts',
       ],
+      thresholds: {
+        lines: 75,
+        statements: 75,
+        branches: 65,
+        functions: 75,
+      },
     },
   },
 });
