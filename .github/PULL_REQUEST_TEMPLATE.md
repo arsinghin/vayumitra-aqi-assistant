@@ -16,6 +16,7 @@
 
 ## Verification Checklist
 
+- [ ] `bun run check:lockfile` passes (`bun.lock` is synced with `package.json`)
 - [ ] `bun run format:check` passes
 - [ ] `bun run lint` passes (`tsc --noEmit` + Oxlint)
 - [ ] `bun run test` passes (and new tests were added for new behavior or bug fixes)

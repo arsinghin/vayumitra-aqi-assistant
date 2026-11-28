@@ -107,9 +107,10 @@ Open `http://localhost:3000`. Configure **at least one** server-only AI provider
 | `bun run lint` | Runs strict TypeScript checking + Oxlint across the entire repo |
 | `bun run format` | Auto-formats code using Prettier |
 | `bun run format:check` | Verifies Prettier formatting without modifying files |
+| `bun run check:lockfile` | Verifies `bun.lock` matches `package.json` (`bun install --frozen-lockfile`) |
 | `bun run test` | Runs the Vitest unit, API handler, and React component test suite |
 | `bun run test:coverage` | Runs Vitest with V8 coverage reporting (`coverage/`) |
-| `bun run verify` | Runs full CI parity locally (`format:check`, `lint`, `test`, `build`) |
+| `bun run verify` | Runs full CI parity locally (`check:lockfile`, `format:check`, `lint`, `test`, `build`) |
 
 ## Deploying to Vercel
 

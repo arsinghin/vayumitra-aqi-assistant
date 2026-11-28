@@ -41,10 +41,11 @@ bun run verify
 
 This runs:
 
-1. `bun run format:check` — Prettier formatting check
-2. `bun run lint` — Strict TypeScript type-checking (`tsc --noEmit`) + Oxlint
-3. `bun run test` — Vitest unit, API handler, and React component test suite
-4. `bun run build` — Production Vite bundle build
+1. `bun run check:lockfile` — Frozen lockfile sync check (`bun install --frozen-lockfile`)
+2. `bun run format:check` — Prettier formatting check
+3. `bun run lint` — Strict TypeScript type-checking (`tsc --noEmit`) + Oxlint
+4. `bun run test` — Vitest unit, API handler, and React component test suite
+5. `bun run build` — Production Vite bundle build
 
 To auto-format files or inspect coverage locally:
 

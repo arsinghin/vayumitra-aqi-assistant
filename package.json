@@ -39,10 +39,11 @@
     "lint": "tsc --noEmit && oxlint -c .oxlintrc.json .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:lockfile": "bun install --frozen-lockfile",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "verify": "prettier --check . && tsc --noEmit && oxlint -c .oxlintrc.json . && vitest run && vite build",
+    "verify": "bun install --frozen-lockfile && prettier --check . && tsc --noEmit && oxlint -c .oxlintrc.json . && vitest run && vite build",
     "clean": "rm -rf dist coverage server.js"
   },
   "dependencies": {
