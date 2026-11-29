@@ -31,5 +31,11 @@
       }
     }
   ],
-  "ignorePatterns": ["dist/**", "coverage/**", "node_modules/**", ".aistudio/**"]
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    "node_modules/**",
+    ".aistudio/**",
+    ".personal/**"
+  ]
 }

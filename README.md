@@ -1,6 +1,6 @@
 # VayuMitra — Urban Air Quality Assistant
 
-[![CI](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml)
+[![CI](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arsinghin/vayumitra-aqi-assistant/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6.svg)](tsconfig.json)
 [![React](https://img.shields.io/badge/React-19-149eca.svg)](package.json)

@@ -1,4 +1,5 @@
 .aistudio/
+.personal/
 dist/
 coverage/
 node_modules/
