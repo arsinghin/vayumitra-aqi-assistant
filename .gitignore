@@ -7,6 +7,5 @@ coverage/
 .playwright-cli/
 .aistudio/
 personal/
-*.mp4
 *.log
 .DS_Store
