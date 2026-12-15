@@ -16,6 +16,7 @@ export interface PollutantBreakdownGridProps {
   dominantPollutant: PollutantKey;
   hasValidReading: boolean;
   language: LanguageCode;
+  notReportedLabel?: string;
 }
 
 /**
@@ -28,10 +29,11 @@ function PollutantBreakdownGridComponent({
   dominantPollutant,
   hasValidReading,
   language,
+  notReportedLabel = 'Not reported',
 }: PollutantBreakdownGridProps): ReactNode {
   return (
-    <div className="pt-5 border-t border-slate-100 space-y-3">
-      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <div className="pt-5 border-t border-line space-y-3">
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {subIndices.map((item) => {
           const isDominant =
@@ -55,40 +57,40 @@ function PollutantBreakdownGridComponent({
               key={item.pollutant}
               className={`rounded-lg border p-3.5 space-y-2 ${
                 isDominant
-                  ? 'border-slate-300 bg-slate-50/90'
-                  : 'border-slate-200/80 bg-white'
+                  ? 'border-line-selected bg-selected/80'
+                  : 'border-line bg-canvas/70'
               }`}
             >
               <div className="flex items-baseline justify-between gap-1">
-                <span className="text-xs font-bold text-slate-800">{item.label}</span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                <span className="text-xs font-bold text-ink">{item.label}</span>
+                <span className="text-[11px] font-mono tabular-nums text-ink-muted">
                   {item.subIndex !== null ? `SI ${item.subIndex}` : 'N/A'}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1">
-                <span className="text-xl font-bold font-mono tabular-nums text-slate-900">
+                <span className="text-xl font-bold font-mono tabular-nums text-ink">
                   {formatPollutantValue(item.pollutant, item.concentration)}
                 </span>
-                <span className="text-[11px] text-slate-500">{item.unit}</span>
+                <span className="text-[11px] text-ink-muted">{item.unit}</span>
               </div>
 
               <div
-                className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden"
+                className="h-1.5 w-full bg-subtle rounded-full overflow-hidden"
                 aria-hidden="true"
               >
                 <div
                   className={`h-full rounded-full ${
-                    itemTokens ? itemTokens.barClass : 'bg-slate-300'
+                    itemTokens ? itemTokens.barClass : 'bg-line-strong'
                   }`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
 
-              <p className="text-[11px] text-slate-600 truncate">
+              <p className="text-[11px] text-ink-secondary truncate">
                 {item.category
                   ? getNaqiCategoryLabel(item.category, language)
-                  : 'Not reported'}
+                  : notReportedLabel}
               </p>
             </div>
           );

@@ -11,6 +11,7 @@ export interface ApiRequest {
   query?: Record<string, QueryValue>;
   headers?: Record<string, HeaderValue>;
   body?: unknown;
+  clientIp?: string;
   socket?: {
     remoteAddress?: string;
   };

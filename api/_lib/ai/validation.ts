@@ -1,40 +1,25 @@
-const ALLOWED_PERSONAS = new Set([
-  'parents_young_children',
-  'senior_citizens',
-  'working_commuter',
-  'student_athlete',
-  'rwa_coordinator',
-] as const);
+import {
+  ALLOWED_COMMUTES,
+  ALLOWED_DOMINANT_LABELS,
+  ALLOWED_LANGUAGES,
+  ALLOWED_NAQI_CATEGORIES,
+  ALLOWED_PERSONAS,
+  ALLOWED_ROUTINES,
+  isAllowedValue,
+  isRecord,
+  sanitizeText,
+  type SharedCommute,
+  type SharedLanguage,
+  type SharedPersona,
+  type SharedRoutine,
+} from '../../../shared/primitives.ts';
 
-const ALLOWED_COMMUTES = new Set([
-  'car',
-  'two_wheeler',
-  'metro_transit',
-  'walk_cycle',
-] as const);
+export type AllowedPersona = SharedPersona;
+export type AllowedCommute = SharedCommute;
+export type AllowedRoutine = SharedRoutine;
+export type AllowedLanguage = SharedLanguage;
 
-const ALLOWED_ROUTINES = new Set(['morning', 'afternoon', 'evening'] as const);
-const ALLOWED_LANGUAGES = new Set(['en', 'hi'] as const);
-const ALLOWED_NAQI_CATEGORIES = new Set([
-  'Good',
-  'Satisfactory',
-  'Moderate',
-  'Poor',
-  'Very Poor',
-  'Severe',
-] as const);
-const ALLOWED_DOMINANT_LABELS = new Set(['PM2.5', 'PM10', 'NO₂', 'CO', 'O₃'] as const);
-
-export type AllowedPersona =
-  | 'parents_young_children'
-  | 'senior_citizens'
-  | 'working_commuter'
-  | 'student_athlete'
-  | 'rwa_coordinator';
-
-export type AllowedCommute = 'car' | 'two_wheeler' | 'metro_transit' | 'walk_cycle';
-export type AllowedRoutine = 'morning' | 'afternoon' | 'evening';
-export type AllowedLanguage = 'en' | 'hi';
+export { isRecord };
 
 export interface ValidatedAiContext {
   cityName: string;
@@ -61,27 +46,20 @@ export interface ValidatedAiContext {
   };
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isAllowedValue<T extends string>(
-  allowed: ReadonlySet<T>,
-  value: unknown,
-): value is T {
-  return typeof value === 'string' && (allowed as ReadonlySet<string>).has(value);
-}
-
 export function sanitizeServerText(raw: unknown, maxLength: number): string {
-  if (typeof raw !== 'string') {
-    return '';
-  }
-  return raw
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
-    .replace(/[<>]/g, '')
+  return sanitizeText(raw, maxLength);
+}
+
+/**
+ * Restricts timestamp/hour labels strictly to safe calendar/clock characters
+ * so arbitrary prose or prompt directives cannot be smuggled inside date fields.
+ */
+function sanitizeTimestampLabel(raw: unknown, maxLength: number): string {
+  const cleaned = sanitizeText(raw, maxLength);
+  return cleaned
+    .replace(/[^A-Za-z0-9:,\-\s/+.]/g, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLength);
+    .trim();
 }
 
 function readBoundedNumber(value: unknown, min: number, max: number): number | null {
@@ -202,7 +180,7 @@ export function validateStructuredAiContext(
       : 'Open-Meteo Air Quality';
 
   const measurementTimeIst =
-    sanitizeServerText(context.measurementTimeIst, 40) || 'Current IST';
+    sanitizeTimestampLabel(context.measurementTimeIst, 40) || 'Current IST';
 
   const rawHourly = Array.isArray(context.hourlyForecast)
     ? context.hourlyForecast.slice(0, 12)
@@ -211,7 +189,7 @@ export function validateStructuredAiContext(
   const hourlyParts: string[] = [];
   for (const pt of rawHourly) {
     if (!isRecord(pt)) continue;
-    const hourLabel = sanitizeServerText(pt.hourLabelIst, 16);
+    const hourLabel = sanitizeTimestampLabel(pt.hourLabelIst, 16);
     const ptAqi = readBoundedNumber(pt.aqi, 0, 500);
     const ptCat = isAllowedValue(ALLOWED_NAQI_CATEGORIES, pt.category) ? pt.category : '';
     if (hourLabel && ptAqi !== null && ptCat) {

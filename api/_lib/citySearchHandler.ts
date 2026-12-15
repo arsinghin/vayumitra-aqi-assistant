@@ -7,6 +7,8 @@
  * - Validates returned coordinates before passing cities to the client.
  */
 
+import { isRecord, LruTtlCache, sanitizeText } from '../../shared/primitives.ts';
+
 export interface ServerIndianCity {
   id: string;
   name: string;
@@ -18,6 +20,7 @@ export interface ServerIndianCity {
 
 export interface CitySearchOptions {
   fetchImpl?: typeof fetch;
+  bypassCache?: boolean;
 }
 
 const GEOCODING_API_URL = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -32,23 +35,22 @@ const MIN_LAT = -90;
 const MAX_LAT = 90;
 const MIN_LON = -180;
 const MAX_LON = 180;
+const SERVER_CITY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SERVER_CITY_CACHE_MAX_ENTRIES = 300;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const serverCityCache = new LruTtlCache<string, ServerIndianCity[]>(
+  SERVER_CITY_CACHE_MAX_ENTRIES,
+  SERVER_CITY_CACHE_TTL_MS,
+);
+const inFlightCitySearches = new Map<string, Promise<ServerIndianCity[]>>();
 
-function sanitizeDisplayField(raw: unknown, maxLen: number): string {
-  if (typeof raw !== 'string') return '';
-  return raw
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+export function clearServerCitySearchCache(): void {
+  serverCityCache.clear();
+  inFlightCitySearches.clear();
 }
 
 export function sanitizeCitySearchQuery(raw: string | undefined): string {
-  return sanitizeDisplayField(raw, MAX_QUERY_LEN);
+  return sanitizeText(raw, MAX_QUERY_LEN);
 }
 
 function parseIndianGeocodingItem(
@@ -75,12 +77,12 @@ function parseIndianGeocodingItem(
     return null;
   }
 
-  const name = sanitizeDisplayField(item.name, MAX_CITY_NAME_LEN);
+  const name = sanitizeText(item.name, MAX_CITY_NAME_LEN);
   if (name.length < MIN_QUERY_LEN) return null;
 
   const state =
-    sanitizeDisplayField(item.admin1, MAX_STATE_NAME_LEN) ||
-    sanitizeDisplayField(item.admin2, MAX_STATE_NAME_LEN) ||
+    sanitizeText(item.admin1, MAX_STATE_NAME_LEN) ||
+    sanitizeText(item.admin2, MAX_STATE_NAME_LEN) ||
     'India';
 
   const dedupeKey = `${name.toLowerCase()}|${state.toLowerCase()}`;
@@ -102,20 +104,10 @@ function parseIndianGeocodingItem(
   };
 }
 
-/**
- * Searches Indian cities and towns matching a query string via Open-Meteo Geocoding.
- * Returns up to 8 deduplicated Indian locations with validated coordinates.
- */
-export async function searchIndianCities(
-  rawQuery: string,
-  options: CitySearchOptions = {},
+async function fetchUncachedIndianCities(
+  query: string,
+  fetchImpl: typeof fetch,
 ): Promise<ServerIndianCity[]> {
-  const query = sanitizeCitySearchQuery(rawQuery);
-  if (query.length < MIN_QUERY_LEN) {
-    return [];
-  }
-
-  const fetchImpl = options.fetchImpl ?? fetch;
   const params = new URLSearchParams({
     name: query,
     count: GEOCODING_FETCH_COUNT,
@@ -149,4 +141,48 @@ export async function searchIndianCities(
   }
 
   return cities;
+}
+
+/**
+ * Searches Indian cities and towns matching a query string via Open-Meteo Geocoding.
+ * Returns up to 8 deduplicated Indian locations with validated coordinates,
+ * backed by a 24-hour bounded server cache and in-flight deduplication.
+ */
+export async function searchIndianCities(
+  rawQuery: string,
+  options: CitySearchOptions = {},
+): Promise<ServerIndianCity[]> {
+  const query = sanitizeCitySearchQuery(rawQuery);
+  if (query.length < MIN_QUERY_LEN) {
+    return [];
+  }
+
+  const { fetchImpl = fetch, bypassCache = false } = options;
+  const useServerCache = !bypassCache && fetchImpl === fetch;
+  const cacheKey = query.toLowerCase();
+
+  if (useServerCache) {
+    const cached = serverCityCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const existing = inFlightCitySearches.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const pending = fetchUncachedIndianCities(query, fetchImpl);
+  if (!useServerCache) {
+    return pending;
+  }
+
+  inFlightCitySearches.set(cacheKey, pending);
+  try {
+    const cities = await pending;
+    serverCityCache.set(cacheKey, cities);
+    return cities;
+  } finally {
+    inFlightCitySearches.delete(cacheKey);
+  }
 }

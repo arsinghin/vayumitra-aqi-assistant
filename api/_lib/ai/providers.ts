@@ -17,10 +17,15 @@ const DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 const NVIDIA_NIM_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_NVIDIA_NIM_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
 const SECONDARY_NVIDIA_NIM_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-const OPENROUTER_TIMEOUT_MS = 28_000;
-const NVIDIA_NIM_PRIMARY_TIMEOUT_MS = 32_000;
-const NVIDIA_NIM_SECONDARY_TIMEOUT_MS = 20_000;
+const OPENROUTER_TIMEOUT_MS = 22_000;
+const NVIDIA_NIM_PRIMARY_TIMEOUT_MS = 24_000;
+const NVIDIA_NIM_SECONDARY_TIMEOUT_MS = 16_000;
+/** Keeps the full 3-tier fallback chain safely below Vercel's 60s function timeout. */
+const DEFAULT_TOTAL_DEADLINE_MS = 52_000;
+const MIN_REMAINING_TIER_BUDGET_MS = 2_000;
 const NO_AI_PROVIDER_ERROR_PREFIX = 'NO_AI_PROVIDER_CONFIGURED:';
+
+const geminiClientCache = new Map<string, GoogleGenAI>();
 
 export interface AiProviderEnv {
   GEMINI_API_KEY?: string;
@@ -35,6 +40,7 @@ export interface AiProviderEnv {
 export interface AiHandlerOptions {
   fetchImpl?: typeof fetch;
   env?: AiProviderEnv;
+  totalDeadlineMs?: number;
   geminiInvoker?: (params: {
     prompt: string;
     systemInstruction: string;
@@ -51,6 +57,14 @@ function isConfiguredSecret(
     return false;
   }
   return !placeholders.includes(trimmed);
+}
+
+function computeTierTimeout(deadlineMs: number, tierCapMs: number): number {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < MIN_REMAINING_TIER_BUDGET_MS) {
+    return 0;
+  }
+  return Math.min(tierCapMs, remaining);
 }
 
 /**
@@ -90,12 +104,16 @@ export function isFallbackEligibleError(err: unknown): boolean {
   );
 }
 
-function createGeminiClient(env: AiProviderEnv): GoogleGenAI {
+function getOrCreateGeminiClient(env: AiProviderEnv): GoogleGenAI {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!isConfiguredSecret(apiKey, ['MY_GEMINI_API_KEY']) || !apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
-  return new GoogleGenAI({
+  const cached = geminiClientCache.get(apiKey);
+  if (cached) {
+    return cached;
+  }
+  const client = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -103,6 +121,12 @@ function createGeminiClient(env: AiProviderEnv): GoogleGenAI {
       },
     },
   });
+  // Bound client cache to avoid memory growth if keys rotate over long uptime
+  if (geminiClientCache.size >= 4) {
+    geminiClientCache.clear();
+  }
+  geminiClientCache.set(apiKey, client);
+  return client;
 }
 
 async function executeOpenAiCompatibleRequest(params: {
@@ -223,11 +247,12 @@ async function callOpenAiCompatibleProvider(params: {
   expectJson: boolean;
   stream?: boolean;
   timeoutMs: number;
+  deadlineMs: number;
   extraHeaders?: Record<string, string>;
   extraBody?: Record<string, unknown>;
   fetchImpl: typeof fetch;
 }): Promise<string> {
-  const { providerLabel, expectJson, stream = false, extraBody } = params;
+  const { providerLabel, expectJson, stream = false, extraBody, deadlineMs } = params;
 
   let result = await executeOpenAiCompatibleRequest({
     ...params,
@@ -242,11 +267,15 @@ async function callOpenAiCompatibleProvider(params: {
     Object.keys(extraBody).length > 0 &&
     (result.status === 400 || result.status === 422)
   ) {
-    result = await executeOpenAiCompatibleRequest({
-      ...params,
-      stream,
-      extraBody: undefined,
-    });
+    const retryTimeoutMs = computeTierTimeout(deadlineMs, params.timeoutMs);
+    if (retryTimeoutMs > 0) {
+      result = await executeOpenAiCompatibleRequest({
+        ...params,
+        timeoutMs: retryTimeoutMs,
+        stream,
+        extraBody: undefined,
+      });
+    }
   }
 
   if (!result.ok) {
@@ -284,37 +313,15 @@ function isNimSecondaryModelFailoverEligible(err: unknown): boolean {
   );
 }
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`504 ${label} timed out after ${timeoutMs}ms.`));
-    }, timeoutMs);
-
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
-}
-
 async function invokeGeminiPrimary(params: {
   prompt: string;
   systemInstruction: string;
   expectJson: boolean;
+  timeoutMs: number;
   env: AiProviderEnv;
   geminiInvoker?: AiHandlerOptions['geminiInvoker'];
 }): Promise<string> {
-  const { prompt, systemInstruction, expectJson, env, geminiInvoker } = params;
+  const { prompt, systemInstruction, expectJson, timeoutMs, env, geminiInvoker } = params;
 
   if (geminiInvoker) {
     const text = await geminiInvoker({ prompt, systemInstruction, expectJson });
@@ -323,9 +330,17 @@ async function invokeGeminiPrimary(params: {
       : stripReasoningAndFences(text);
   }
 
-  const ai = createGeminiClient(env);
-  const response = await withTimeout(
-    ai.models.generateContent({
+  const ai = getOrCreateGeminiClient(env);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(
+      new Error(`504 Gemini primary model timed out after ${timeoutMs}ms.`),
+    );
+  }, timeoutMs);
+
+  let response;
+  try {
+    response = await ai.models.generateContent({
       model: GEMINI_MODEL,
       contents: prompt,
       config: expectJson
@@ -334,15 +349,17 @@ async function invokeGeminiPrimary(params: {
             responseMimeType: 'application/json',
             responseSchema: GUIDANCE_RESPONSE_SCHEMA,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            abortSignal: controller.signal,
           }
         : {
             systemInstruction,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            abortSignal: controller.signal,
           },
-    }),
-    GEMINI_TIMEOUT_MS,
-    'Gemini primary model',
-  );
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   const text = response.text?.trim() ?? '';
   if (!text) {
@@ -353,14 +370,11 @@ async function invokeGeminiPrimary(params: {
 }
 
 /**
- * Executes the 3-tier resilient AI provider chain:
+ * Executes the 3-tier resilient AI provider chain within a shared 52s deadline budget
+ * so sequential failovers never exceed Vercel's 60s serverless function limit:
  *   1. Primary:    Gemini (gemini-4-hydrogen)
  *   2. Fallback 1: OpenRouter (nvidia/nemotron-3-ultra-550b-a55b:free, fast non-thinking mode)
- *   3. Fallback 2: NVIDIA NIM (nvidia/nemotron-3-ultra-550b-a55b, fast non-thinking mode)
- *
- * Unconfigured provider tiers are skipped automatically so deployments with only
- * OPENROUTER_API_KEY or NVIDIA_NIM_API_KEY work immediately. Configured tiers
- * cascade on quota limits (429), auth errors (401/403), and transient outages (5xx/timeouts).
+ *   3. Fallback 2: NVIDIA NIM (nvidia/nemotron-3-ultra-550b-a55b -> 3.5 Lightning failover)
  */
 export async function executeWithFallbackChain(params: {
   prompt: string;
@@ -371,6 +385,7 @@ export async function executeWithFallbackChain(params: {
   const { prompt, systemInstruction, expectJson, options } = params;
   const env: AiProviderEnv = options?.env ?? process.env;
   const fetchImpl = options?.fetchImpl ?? fetch;
+  const deadlineMs = Date.now() + (options?.totalDeadlineMs ?? DEFAULT_TOTAL_DEADLINE_MS);
 
   const hasGemini =
     Boolean(options?.geminiInvoker) ||
@@ -389,55 +404,63 @@ export async function executeWithFallbackChain(params: {
 
   // Tier 1: Gemini Primary (only invoked when GEMINI_API_KEY or test invoker is present)
   if (hasGemini) {
-    attemptedProviders += 1;
-    try {
-      return await invokeGeminiPrimary({
-        prompt,
-        systemInstruction,
-        expectJson,
-        env,
-        geminiInvoker: options?.geminiInvoker,
-      });
-    } catch (err) {
-      lastError = err;
-      if (!isFallbackEligibleError(err) || (!openRouterKey && !nvidiaNimKey)) {
-        throw err;
+    const tierTimeout = computeTierTimeout(deadlineMs, GEMINI_TIMEOUT_MS);
+    if (tierTimeout > 0) {
+      attemptedProviders += 1;
+      try {
+        return await invokeGeminiPrimary({
+          prompt,
+          systemInstruction,
+          expectJson,
+          timeoutMs: tierTimeout,
+          env,
+          geminiInvoker: options?.geminiInvoker,
+        });
+      } catch (err) {
+        lastError = err;
+        if (!isFallbackEligibleError(err) || (!openRouterKey && !nvidiaNimKey)) {
+          throw err;
+        }
       }
     }
   }
 
   // Tier 2: OpenRouter — NVIDIA Nemotron 3 Ultra (default :free, fast non-thinking mode)
   if (openRouterKey) {
-    attemptedProviders += 1;
-    const openRouterModel = env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
-    const referer =
-      env.APP_URL && env.APP_URL !== 'MY_APP_URL'
-        ? env.APP_URL
-        : 'https://vayumitra.vercel.app';
-    try {
-      return await callOpenAiCompatibleProvider({
-        providerLabel: 'OpenRouter Nemotron',
-        endpoint: OPENROUTER_API_URL,
-        apiKey: openRouterKey,
-        model: openRouterModel,
-        systemInstruction,
-        userPrompt: prompt,
-        expectJson,
-        stream: false,
-        timeoutMs: OPENROUTER_TIMEOUT_MS,
-        extraHeaders: {
-          'HTTP-Referer': referer,
-          'X-Title': 'VayuMitra',
-        },
-        extraBody: {
-          reasoning: { enabled: false, effort: 'none', exclude: true },
-        },
-        fetchImpl,
-      });
-    } catch (err) {
-      lastError = err;
-      if (!isFallbackEligibleError(err) || !nvidiaNimKey) {
-        throw err;
+    const tierTimeout = computeTierTimeout(deadlineMs, OPENROUTER_TIMEOUT_MS);
+    if (tierTimeout > 0) {
+      attemptedProviders += 1;
+      const openRouterModel = env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+      const referer =
+        env.APP_URL && env.APP_URL !== 'MY_APP_URL'
+          ? env.APP_URL
+          : 'https://vayumitra.vercel.app';
+      try {
+        return await callOpenAiCompatibleProvider({
+          providerLabel: 'OpenRouter Nemotron',
+          endpoint: OPENROUTER_API_URL,
+          apiKey: openRouterKey,
+          model: openRouterModel,
+          systemInstruction,
+          userPrompt: prompt,
+          expectJson,
+          stream: false,
+          timeoutMs: tierTimeout,
+          deadlineMs,
+          extraHeaders: {
+            'HTTP-Referer': referer,
+            'X-Title': 'VayuMitra',
+          },
+          extraBody: {
+            reasoning: { enabled: false, effort: 'none', exclude: true },
+          },
+          fetchImpl,
+        });
+      } catch (err) {
+        lastError = err;
+        if (!isFallbackEligibleError(err) || !nvidiaNimKey) {
+          throw err;
+        }
       }
     }
   }
@@ -445,62 +468,72 @@ export async function executeWithFallbackChain(params: {
   // Tier 3: NVIDIA NIM — Primary Nemotron 3 Ultra (SSE streaming, non-thinking)
   // with automatic same-key fast failover to Nemotron 3.5 Lightning on timeout/5xx/429
   if (nvidiaNimKey) {
-    attemptedProviders += 1;
-    const customNimModel = env.NVIDIA_NIM_MODEL?.trim();
-    const primaryNimModel = customNimModel || DEFAULT_NVIDIA_NIM_MODEL;
+    const primaryTimeout = computeTierTimeout(deadlineMs, NVIDIA_NIM_PRIMARY_TIMEOUT_MS);
+    if (primaryTimeout > 0) {
+      attemptedProviders += 1;
+      const customNimModel = env.NVIDIA_NIM_MODEL?.trim();
+      const primaryNimModel = customNimModel || DEFAULT_NVIDIA_NIM_MODEL;
 
-    try {
-      return await callOpenAiCompatibleProvider({
-        providerLabel: 'NVIDIA NIM Nemotron',
-        endpoint: NVIDIA_NIM_API_URL,
-        apiKey: nvidiaNimKey,
-        model: primaryNimModel,
-        systemInstruction,
-        userPrompt: prompt,
-        expectJson,
-        stream: true,
-        timeoutMs: NVIDIA_NIM_PRIMARY_TIMEOUT_MS,
-        extraBody: {
-          chat_template_kwargs: { enable_thinking: false },
-        },
-        fetchImpl,
-      });
-    } catch (err) {
-      lastError = err;
-      const canUseFastNimModel =
-        !customNimModel &&
-        primaryNimModel !== SECONDARY_NVIDIA_NIM_MODEL &&
-        isNimSecondaryModelFailoverEligible(err);
+      try {
+        return await callOpenAiCompatibleProvider({
+          providerLabel: 'NVIDIA NIM Nemotron',
+          endpoint: NVIDIA_NIM_API_URL,
+          apiKey: nvidiaNimKey,
+          model: primaryNimModel,
+          systemInstruction,
+          userPrompt: prompt,
+          expectJson,
+          stream: true,
+          timeoutMs: primaryTimeout,
+          deadlineMs,
+          extraBody: {
+            chat_template_kwargs: { enable_thinking: false },
+          },
+          fetchImpl,
+        });
+      } catch (err) {
+        lastError = err;
+        const secondaryTimeout = computeTierTimeout(
+          deadlineMs,
+          NVIDIA_NIM_SECONDARY_TIMEOUT_MS,
+        );
+        const canUseFastNimModel =
+          secondaryTimeout > 0 &&
+          !customNimModel &&
+          primaryNimModel !== SECONDARY_NVIDIA_NIM_MODEL &&
+          isNimSecondaryModelFailoverEligible(err);
 
-      if (!canUseFastNimModel) {
-        throw err;
+        if (!canUseFastNimModel) {
+          throw err;
+        }
+
+        return await callOpenAiCompatibleProvider({
+          providerLabel: 'NVIDIA NIM Nemotron Lightning',
+          endpoint: NVIDIA_NIM_API_URL,
+          apiKey: nvidiaNimKey,
+          model: SECONDARY_NVIDIA_NIM_MODEL,
+          systemInstruction,
+          userPrompt: prompt,
+          expectJson,
+          stream: true,
+          timeoutMs: secondaryTimeout,
+          deadlineMs,
+          extraBody: {
+            chat_template_kwargs: { enable_thinking: false },
+          },
+          fetchImpl,
+        });
       }
-
-      return await callOpenAiCompatibleProvider({
-        providerLabel: 'NVIDIA NIM Nemotron Lightning',
-        endpoint: NVIDIA_NIM_API_URL,
-        apiKey: nvidiaNimKey,
-        model: SECONDARY_NVIDIA_NIM_MODEL,
-        systemInstruction,
-        userPrompt: prompt,
-        expectJson,
-        stream: true,
-        timeoutMs: NVIDIA_NIM_SECONDARY_TIMEOUT_MS,
-        extraBody: {
-          chat_template_kwargs: { enable_thinking: false },
-        },
-        fetchImpl,
-      });
     }
   }
 
   if (attemptedProviders === 0) {
     throw new Error(
-      `${NO_AI_PROVIDER_ERROR_PREFIX} No AI provider API key is configured on the server. Add at least one of GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY in Vercel Environment Variables or Settings > Secrets.`,
+      `${NO_AI_PROVIDER_ERROR_PREFIX} No AI provider API key is configured on the server. Configure GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY.`,
     );
   }
 
-  throw lastError;
+  throw lastError ?? new Error('504 AI provider deadline exceeded.');
 }
 
 export function formatAiErrorMessage(err: unknown): { status: number; message: string } {
@@ -519,7 +552,7 @@ export function formatAiErrorMessage(err: unknown): { status: number; message: s
     return {
       status: 503,
       message:
-        'No AI provider API key is configured on the server. Add at least one of GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY in Vercel Environment Variables or Settings > Secrets.',
+        'No AI provider API key is configured on the server. Configure GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY.',
     };
   }
   if (

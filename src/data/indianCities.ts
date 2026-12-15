@@ -166,32 +166,59 @@ export const EVALUATOR_PRESETS: readonly EvaluatorPreset[] = [
   },
 ];
 
+const EARTH_RADIUS_KM = 6_371;
+const NEAREST_CITY_RADIUS_KM = 60;
+
+function haversineDistanceKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const toRad = (deg: number): number => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const sinHalfLat = Math.sin(dLat / 2);
+  const sinHalfLon = Math.sin(dLon / 2);
+  const a =
+    sinHalfLat * sinHalfLat +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * sinHalfLon * sinHalfLon;
+  return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 /**
- * Finds the nearest known Indian city to given coordinates, or returns a custom
- * city object if farther than 60 km from any pre-listed city.
+ * Finds the nearest known Indian city to given coordinates using Haversine
+ * great-circle distance, or returns a custom city object if farther than 60 km.
  */
 export function resolveCityFromCoords(latitude: number, longitude: number): IndianCity {
   let nearest: IndianCity = INDIAN_CITIES[0];
-  let minDistSq = Number.POSITIVE_INFINITY;
+  let minDistanceKm = Number.POSITIVE_INFINITY;
 
   for (const city of INDIAN_CITIES) {
-    const dLat = city.latitude - latitude;
-    const dLon = city.longitude - longitude;
-    const distSq = dLat * dLat + dLon * dLon;
-    if (distSq < minDistSq) {
-      minDistSq = distSq;
+    const distanceKm = haversineDistanceKm(
+      latitude,
+      longitude,
+      city.latitude,
+      city.longitude,
+    );
+    if (distanceKm < minDistanceKm) {
+      minDistanceKm = distanceKm;
       nearest = city;
     }
   }
 
-  if (Math.sqrt(minDistSq) <= 0.55) {
+  if (minDistanceKm <= NEAREST_CITY_RADIUS_KM) {
     return nearest;
   }
 
+  const latDir = latitude >= 0 ? 'N' : 'S';
+  const lonDir = longitude >= 0 ? 'E' : 'W';
+  const coordLabel = `${Math.abs(latitude).toFixed(2)}°${latDir}, ${Math.abs(longitude).toFixed(2)}°${lonDir}`;
+
   return {
     id: `geo-${latitude.toFixed(2)}-${longitude.toFixed(2)}`,
-    name: `Your Location (${latitude.toFixed(2)}°N, ${longitude.toFixed(2)}°E)`,
-    nameHi: `आपका स्थान (${latitude.toFixed(2)}°N, ${longitude.toFixed(2)}°E)`,
+    name: `Your Location (${coordLabel})`,
+    nameHi: `आपका स्थान (${coordLabel})`,
     state: 'India (GPS)',
     latitude,
     longitude,

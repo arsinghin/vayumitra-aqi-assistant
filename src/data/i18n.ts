@@ -13,6 +13,9 @@ export interface UiCopy {
   navAskAssistant: string;
   refreshLiveAqi: string;
   refreshing: string;
+  githubSourceLabel: string;
+  switchToDarkMode: string;
+  switchToLightMode: string;
   presetsHeading: string;
   languageLabel: string;
   profileHeading: string;
@@ -67,6 +70,21 @@ export interface UiCopy {
   qaThinking: string;
   qaEmptyPrompt: string;
   retryBtn: string;
+  skipToMain: string;
+  liveAqiUnavailableTitle: string;
+  showingCachedRefreshFailed: string;
+  actionPlanFailedTitle: string;
+  notReported: string;
+  userRoleLabel: string;
+  hourlyModelAttribution: string;
+  copyManualFallbackError: string;
+  geoUnsupportedError: string;
+  geoDeniedError: string;
+  geoFailedError: string;
+  minQuestionLengthError: string;
+  announcementPlanReady: string;
+  announcementAqiUpdated: string;
+  announcementSensorsOffline: string;
   personas: Record<HouseholdPersona, string>;
   commutes: Record<CommuteMode, string>;
   routines: Record<RoutineFocus, string>;
@@ -82,6 +100,9 @@ const COPY_EN: UiCopy = {
   navAskAssistant: 'Ask Assistant',
   refreshLiveAqi: 'Refresh Live AQI',
   refreshing: 'Refreshing…',
+  githubSourceLabel: 'View source code on GitHub',
+  switchToDarkMode: 'Switch to dark mode',
+  switchToLightMode: 'Switch to light mode',
   presetsHeading: 'Sample Scenarios',
   languageLabel: 'Language',
   profileHeading: 'Household & Commute Profile',
@@ -143,6 +164,24 @@ const COPY_EN: UiCopy = {
   qaThinking: 'Checking live AQI context…',
   qaEmptyPrompt: 'Pick a quick question or type your own below.',
   retryBtn: 'Try Again',
+  skipToMain: 'Skip to main content',
+  liveAqiUnavailableTitle: 'Live Air Quality Unavailable',
+  showingCachedRefreshFailed: 'Showing last cached reading. Refresh failed:',
+  actionPlanFailedTitle: 'Action Plan Generation Failed',
+  notReported: 'Not reported',
+  userRoleLabel: 'You',
+  hourlyModelAttribution: 'Open-Meteo hourly model',
+  copyManualFallbackError:
+    'Unable to copy automatically. Please select and copy the text manually.',
+  geoUnsupportedError: 'Browser geolocation is not supported on this device.',
+  geoDeniedError: 'Location permission denied. Please choose a city from the list.',
+  geoFailedError: 'Could not determine your location. Please select a city manually.',
+  minQuestionLengthError: 'Please enter at least 3 characters for your question.',
+  announcementPlanReady: 'Action plan ready for {city}. {summary}',
+  announcementAqiUpdated:
+    'Updated live air quality for {city}: Indian NAQI {aqi}, category {category}.',
+  announcementSensorsOffline:
+    'Live pollutant sensors are currently unavailable for {city}.',
   personas: {
     parents_young_children: 'Parents with Young Children',
     senior_citizens: 'Senior Citizens (60+)',
@@ -178,6 +217,9 @@ const COPY_HI: UiCopy = {
   navAskAssistant: 'प्रश्न पूछें',
   refreshLiveAqi: 'लाइव AQI रीफ्रेश करें',
   refreshing: 'रीफ्रेश हो रहा है…',
+  githubSourceLabel: 'GitHub पर सोर्स कोड देखें',
+  switchToDarkMode: 'डार्क मोड चालू करें',
+  switchToLightMode: 'लाइट मोड चालू करें',
   presetsHeading: 'त्वरित परिदृश्य',
   languageLabel: 'भाषा',
   profileHeading: 'परिवार और यात्रा विवरण',
@@ -239,6 +281,22 @@ const COPY_HI: UiCopy = {
   qaThinking: 'लाइव AQI जांच रहे हैं…',
   qaEmptyPrompt: 'नीचे दिए सुझाव चुनें या अपना प्रश्न लिखें।',
   retryBtn: 'पुनः प्रयास करें',
+  skipToMain: 'मुख्य सामग्री पर जाएं',
+  liveAqiUnavailableTitle: 'लाइव वायु गुणवत्ता उपलब्ध नहीं है',
+  showingCachedRefreshFailed: 'अंतिम कैश्ड रीडिंग दिखाई जा रही है। रीफ्रेश विफल:',
+  actionPlanFailedTitle: 'कार्य योजना बनाना विफल रहा',
+  notReported: 'उपलब्ध नहीं',
+  userRoleLabel: 'आप',
+  hourlyModelAttribution: 'Open-Meteo प्रति घंटा मॉडल',
+  copyManualFallbackError: 'स्वतः कॉपी नहीं हो सका। कृपया टेक्स्ट चुनकर मैन्युअल रूप से कॉपी करें।',
+  geoUnsupportedError: 'इस डिवाइस पर ब्राउज़र लोकेशन सुविधा उपलब्ध नहीं है।',
+  geoDeniedError: 'लोकेशन अनुमति अस्वीकार की गई। कृपया सूची से शहर चुनें।',
+  geoFailedError: 'आपका स्थान पता नहीं चल सका। कृपया मैन्युअल रूप से शहर चुनें।',
+  minQuestionLengthError: 'कृपया अपने प्रश्न के लिए कम से कम 3 अक्षर लिखें।',
+  announcementPlanReady: '{city} के लिए कार्य योजना तैयार है। {summary}',
+  announcementAqiUpdated:
+    '{city} की ताज़ा वायु गुणवत्ता: भारतीय NAQI {aqi}, श्रेणी {category}।',
+  announcementSensorsOffline: '{city} के लिए लाइव प्रदूषक सेंसर अभी उपलब्ध नहीं हैं।',
   personas: {
     parents_young_children: 'छोटे बच्चों के माता-पिता',
     senior_citizens: 'वरिष्ठ नागरिक (60+)',

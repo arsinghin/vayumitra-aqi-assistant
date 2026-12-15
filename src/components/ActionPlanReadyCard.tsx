@@ -48,21 +48,19 @@ function ActionPlanReadyCardComponent({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+    <div className="bg-card border border-line rounded-xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-5 transition-colors">
       <div className="space-y-2 max-w-2xl">
-        <h3 className="text-base font-bold text-slate-900">
-          {copy.actionPlanReadyTitle}
-        </h3>
-        <p className="text-sm text-slate-600 leading-relaxed">
+        <h3 className="text-base font-bold text-ink">{copy.actionPlanReadyTitle}</h3>
+        <p className="text-sm text-ink-secondary leading-relaxed">
           {copy.actionPlanReadyBody}
         </p>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-slate-500">
-          <span className="font-semibold text-slate-700">{cityLabel}</span>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-ink-muted">
+          <span className="font-semibold text-ink-secondary">{cityLabel}</span>
           {isSyncedReading && aqiData.naqi.hasValidReading && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums font-semibold text-slate-800">
+              <span className="font-mono tabular-nums font-semibold text-ink">
                 NAQI {aqiData.naqi.aqi}
               </span>
               <span>
@@ -79,7 +77,7 @@ function ActionPlanReadyCardComponent({
         </div>
 
         {statusNote && (
-          <p className="text-xs text-slate-500 pt-0.5" role="status">
+          <p className="text-xs text-ink-muted pt-0.5" role="status">
             {statusNote}
           </p>
         )}
@@ -89,7 +87,7 @@ function ActionPlanReadyCardComponent({
         type="button"
         onClick={onGenerate}
         disabled={!canGenerate}
-        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-action-ink bg-action hover:bg-action-hover disabled:bg-action-disabled disabled:text-action-disabled-ink disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>{copy.generatePlanBtn}</span>

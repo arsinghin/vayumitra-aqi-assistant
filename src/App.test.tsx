@@ -2,6 +2,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { clearAqiCache } from './services/aqiService';
+import { clearRecommendationCache } from './services/geminiService';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -67,6 +69,8 @@ const SAMPLE_GUIDANCE_PAYLOAD = {
 
 describe('App on-demand AI workflow integration', () => {
   afterEach(() => {
+    clearAqiCache();
+    clearRecommendationCache();
     window.localStorage.clear();
     vi.restoreAllMocks();
   });

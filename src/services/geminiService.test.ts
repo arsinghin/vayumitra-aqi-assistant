@@ -18,6 +18,8 @@ import {
   stripReasoningAndFences,
   validateStructuredAiContext,
 } from '../../api/_lib/geminiHandler';
+import { formatAiErrorMessage } from '../../api/_lib/ai/providers';
+import { readOpenAiSseStream } from '../../api/_lib/ai/responseParser';
 import type { AirQualityData, UserProfile } from '../types/airQuality';
 import { INDIAN_CITIES } from '../data/indianCities';
 import { calculateIndianNaqi } from '../utils/naqiCalculator';
@@ -462,6 +464,7 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     const recovered = await generateAirQualityGuidance(SAMPLE_AQI, SAMPLE_PROFILE, {
       fetchImpl: recoveringFetch as unknown as typeof fetch,
       forceRefresh: true,
+      retryDelayMs: 0,
     });
     expect(calls).toBe(2);
     expect(recovered.executiveSummary).toContain('Delhi air is Very Poor');
@@ -478,6 +481,7 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
       generateAirQualityGuidance(SAMPLE_AQI, SAMPLE_PROFILE, {
         fetchImpl: persistentHtmlFetch as unknown as typeof fetch,
         forceRefresh: true,
+        retryDelayMs: 0,
       }),
     ).rejects.toThrow(/waking up or temporarily unavailable/i);
   });
@@ -881,5 +885,60 @@ describe('geminiService, server prompt hardening & 3-tier AI fallback chain', ()
     expect(clientCleaned).not.toContain('>');
     expect(serverCleaned).not.toContain('<');
     expect(serverCleaned).not.toContain('>');
+  });
+
+  it('stops cascading once the shared totalDeadlineMs budget is exhausted', async () => {
+    const mockFetch = vi.fn();
+    const result = await handleRecommendationsRequest(
+      {
+        context: buildStructuredContextPayload(SAMPLE_AQI),
+        profile: SAMPLE_PROFILE,
+      },
+      {
+        totalDeadlineMs: 100,
+        env: {
+          OPENROUTER_API_KEY: 'or-deadline-key',
+          NVIDIA_NIM_API_KEY: 'nim-deadline-key',
+        },
+        fetchImpl: mockFetch as unknown as typeof fetch,
+        geminiInvoker: async () => {
+          throw new Error('504 Gemini timeout');
+        },
+      },
+    );
+
+    // totalDeadlineMs (100ms) is below the 2000ms minimum tier budget, so no provider is called
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.status).toBe(503);
+  });
+
+  it('aborts SSE stream reading if upstream exceeds the 512 KB byte cap', async () => {
+    const oversizedChunk = new Uint8Array(600_000).fill(65);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(oversizedChunk);
+        controller.close();
+      },
+    });
+    const response = new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+
+    await expect(readOpenAiSseStream(response, 'NVIDIA NIM')).rejects.toThrow(
+      /exceeded maximum response size/i,
+    );
+  });
+
+  it('maps upstream provider errors to accurate HTTP status codes in formatAiErrorMessage', () => {
+    expect(formatAiErrorMessage(new Error('404 NOT_FOUND: model missing')).status).toBe(
+      404,
+    );
+    expect(formatAiErrorMessage(new Error('429 RESOURCE_EXHAUSTED')).status).toBe(429);
+    expect(formatAiErrorMessage(new Error('504 request timed out')).status).toBe(504);
+    expect(formatAiErrorMessage(new Error('NVIDIA NIM returned HTTP 422.')).status).toBe(
+      502,
+    );
+    expect(formatAiErrorMessage(new Error('Unexpected upstream crash')).status).toBe(502);
   });
 });

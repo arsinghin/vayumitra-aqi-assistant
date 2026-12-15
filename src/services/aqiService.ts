@@ -7,48 +7,28 @@ import type {
 import { calculateIndianNaqi } from '../utils/naqiCalculator';
 import { formatIstHour } from '../utils/formatters';
 import { fetchSafeJson, ServiceError } from '../utils/safeFetchJson';
+import { isRecord, LruTtlCache, normalizeIstIso } from '../../shared/primitives';
 
 export const AQI_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_CACHE_ENTRIES = 50;
 const HOURLY_FORECAST_LIMIT = 12;
 const API_AIR_QUALITY_PATH = '/api/air-quality';
 
-interface CacheEntry {
-  data: AirQualityData;
-  expiresAt: number;
+interface InFlightAqiEntry {
+  promise: Promise<AirQualityData>;
+  controller: AbortController;
+  waiters: number;
 }
 
-const aqiCache = new Map<string, CacheEntry>();
+const aqiCache = new LruTtlCache<string, AirQualityData>(
+  MAX_CACHE_ENTRIES,
+  AQI_CACHE_TTL_MS,
+);
+const inFlightAqi = new Map<string, InFlightAqiEntry>();
 
 export function clearAqiCache(): void {
   aqiCache.clear();
-}
-
-function getFreshAqiCache(key: string, now: number): AirQualityData | null {
-  const entry = aqiCache.get(key);
-  if (!entry) {
-    return null;
-  }
-  if (entry.expiresAt <= now) {
-    aqiCache.delete(key);
-    return null;
-  }
-  // Refresh LRU recency on hit
-  aqiCache.delete(key);
-  aqiCache.set(key, entry);
-  return { ...entry.data, fromCache: true };
-}
-
-function setBoundedAqiCache(key: string, entry: CacheEntry): void {
-  if (aqiCache.has(key)) {
-    aqiCache.delete(key);
-  } else if (aqiCache.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = aqiCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      aqiCache.delete(oldestKey);
-    }
-  }
-  aqiCache.set(key, entry);
+  inFlightAqi.clear();
 }
 
 export interface ApiAirQualityResponse {
@@ -67,10 +47,6 @@ export interface FetchAqiOptions {
   signal?: AbortSignal;
   forceRefresh?: boolean;
   fetchImpl?: typeof fetch;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readNullableMetric(value: unknown): number | null {
@@ -139,13 +115,7 @@ function validateApiAirQualityResponse(parsed: unknown): ApiAirQualityResponse {
  * strings with +05:30 offset so IST formatting is consistent across timezones.
  */
 export function normalizeIstIsoString(timeStr: string | undefined): string {
-  if (!timeStr) {
-    return new Date().toISOString();
-  }
-  if (/[Zz]|[+-]\d{2}:\d{2}$/.test(timeStr)) {
-    return timeStr;
-  }
-  return `${timeStr}:00+05:30`.replace(/(\d{2}:\d{2}:\d{2}):00\+05:30$/, '$1+05:30');
+  return normalizeIstIso(timeStr);
 }
 
 function buildHourlyTrajectory(
@@ -185,29 +155,62 @@ function assembleAirQualityData(
   };
 }
 
-/**
- * Fetches live real-time air quality telemetry through VayuMitra's server-side
- * /api/air-quality endpoint (Open-Meteo primary + optional server-only OpenAQ v3).
- *
- * Results are cached per city in memory with a 15-minute TTL and bounded LRU cap.
- */
-export async function fetchLiveAirQuality(
-  city: IndianCity,
-  options: FetchAqiOptions = {},
-): Promise<AirQualityData> {
-  const { signal, forceRefresh = false, fetchImpl = fetch } = options;
-  const now = Date.now();
-
-  if (!forceRefresh) {
-    const cached = getFreshAqiCache(city.id, now);
-    if (cached) {
-      return cached;
-    }
+function attachAbortableWaiter<T>(
+  entry: { promise: Promise<T>; controller: AbortController; waiters: number },
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
   }
 
+  entry.waiters += 1;
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+
+    const cleanup = (): void => {
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      entry.waiters -= 1;
+      if (entry.waiters <= 0) {
+        entry.controller.abort();
+      }
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    entry.promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        entry.waiters -= 1;
+        resolve(value);
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        entry.waiters -= 1;
+        reject(err);
+      },
+    );
+  });
+}
+
+async function requestCityAirQuality(
+  city: IndianCity,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<AirQualityData> {
   const params = new URLSearchParams({
-    lat: city.latitude.toString(),
-    lon: city.longitude.toString(),
+    lat: Number(city.latitude.toFixed(3)).toString(),
+    lon: Number(city.longitude.toFixed(3)).toString(),
     city: city.name,
   });
 
@@ -224,6 +227,47 @@ export async function fetchLiveAirQuality(
   );
 
   const result = assembleAirQualityData(city, payload);
-  setBoundedAqiCache(city.id, { data: result, expiresAt: now + AQI_CACHE_TTL_MS });
+  aqiCache.set(city.id, result);
   return result;
+}
+
+/**
+ * Fetches live real-time air quality telemetry through VayuMitra's server-side
+ * /api/air-quality endpoint (Open-Meteo primary + optional server-only OpenAQ v3).
+ *
+ * Results are cached per city in memory with a 15-minute TTL and bounded LRU cap,
+ * with concurrent identical requests coalesced cleanly.
+ */
+export async function fetchLiveAirQuality(
+  city: IndianCity,
+  options: FetchAqiOptions = {},
+): Promise<AirQualityData> {
+  const { signal, forceRefresh = false, fetchImpl = fetch } = options;
+
+  if (!forceRefresh) {
+    const cached = aqiCache.get(city.id);
+    if (cached) {
+      return { ...cached, fromCache: true };
+    }
+  }
+
+  if (forceRefresh || fetchImpl !== fetch) {
+    return requestCityAirQuality(city, fetchImpl, signal);
+  }
+
+  let entry = inFlightAqi.get(city.id);
+  if (!entry) {
+    const controller = new AbortController();
+    const promise = requestCityAirQuality(city, fetchImpl, controller.signal).finally(
+      () => {
+        if (inFlightAqi.get(city.id)?.controller === controller) {
+          inFlightAqi.delete(city.id);
+        }
+      },
+    );
+    entry = { promise, controller, waiters: 0 };
+    inFlightAqi.set(city.id, entry);
+  }
+
+  return attachAbortableWaiter(entry, signal);
 }

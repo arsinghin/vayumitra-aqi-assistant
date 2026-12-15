@@ -15,6 +15,7 @@ import {
   sanitizeUserInput,
 } from '../utils/formatters';
 import { fetchSafeJson, ServiceError } from '../utils/safeFetchJson';
+import { isRecord, LruTtlCache } from '../../shared/primitives';
 
 export const RECOMMENDATION_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_CACHE_ENTRIES = 50;
@@ -28,52 +29,13 @@ const MAX_SUSTAINABLE_ALTS = 4;
 const API_RECOMMENDATIONS_PATH = '/api/recommendations';
 const API_ASK_PATH = '/api/ask';
 
-interface RecommendationCacheEntry {
-  data: AirQualityGuidance;
-  expiresAt: number;
-}
-
-const recommendationCache = new Map<string, RecommendationCacheEntry>();
+const recommendationCache = new LruTtlCache<string, AirQualityGuidance>(
+  MAX_CACHE_ENTRIES,
+  RECOMMENDATION_CACHE_TTL_MS,
+);
 
 export function clearRecommendationCache(): void {
   recommendationCache.clear();
-}
-
-function getFreshRecommendationCache(
-  key: string,
-  now: number,
-): AirQualityGuidance | null {
-  const hit = recommendationCache.get(key);
-  if (!hit) {
-    return null;
-  }
-  if (hit.expiresAt <= now) {
-    recommendationCache.delete(key);
-    return null;
-  }
-  // Refresh LRU recency on hit
-  recommendationCache.delete(key);
-  recommendationCache.set(key, hit);
-  return { ...hit.data, fromCache: true };
-}
-
-function setBoundedRecommendationCache(
-  key: string,
-  value: AirQualityGuidance,
-  now = Date.now(),
-): void {
-  if (recommendationCache.has(key)) {
-    recommendationCache.delete(key);
-  } else if (recommendationCache.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = recommendationCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      recommendationCache.delete(oldestKey);
-    }
-  }
-  recommendationCache.set(key, {
-    data: value,
-    expiresAt: now + RECOMMENDATION_CACHE_TTL_MS,
-  });
 }
 
 export function getCachedRecommendation(
@@ -87,7 +49,8 @@ export function getCachedRecommendation(
     profile,
     aqiData.naqi.aqi,
   );
-  return getFreshRecommendationCache(key, now);
+  const hit = recommendationCache.get(key, now);
+  return hit ? { ...hit, fromCache: true } : null;
 }
 
 export interface StructuredAiContextPayload {
@@ -148,10 +111,6 @@ export function buildStructuredContextPayload(
       category: pt.category,
     })),
   };
-}
-
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
 function readString(obj: Record<string, unknown>, key: string, fallback = ''): string {
@@ -352,6 +311,7 @@ export interface GeminiRequestOptions {
   signal?: AbortSignal;
   forceRefresh?: boolean;
   fetchImpl?: typeof fetch;
+  retryDelayMs?: number;
 }
 
 /**
@@ -363,7 +323,7 @@ export async function generateAirQualityGuidance(
   profile: UserProfile,
   options: GeminiRequestOptions = {},
 ): Promise<AirQualityGuidance> {
-  const { signal, forceRefresh = false, fetchImpl = fetch } = options;
+  const { signal, forceRefresh = false, fetchImpl = fetch, retryDelayMs } = options;
   const now = Date.now();
   const cacheKey = buildRecommendationCacheKey(
     aqiData.city.id,
@@ -373,9 +333,9 @@ export async function generateAirQualityGuidance(
   );
 
   if (!forceRefresh) {
-    const cached = getFreshRecommendationCache(cacheKey, now);
+    const cached = recommendationCache.get(cacheKey, now);
     if (cached) {
-      return cached;
+      return { ...cached, fromCache: true };
     }
   }
 
@@ -396,13 +356,14 @@ export async function generateAirQualityGuidance(
       fetchImpl,
       signal,
       retryOnHtml: true,
+      retryDelayMs,
       serviceLabel: 'Guidance service',
       validate: validateRecommendationsEnvelope,
     },
   );
 
   const validated = parseGuidanceJson(rawJson);
-  setBoundedRecommendationCache(cacheKey, validated, now);
+  recommendationCache.set(cacheKey, validated, now);
   return validated;
 }
 
@@ -414,9 +375,9 @@ export async function askAirQualityFollowUp(
   aqiData: AirQualityData,
   profile: UserProfile,
   rawQuestion: string,
-  options: Pick<GeminiRequestOptions, 'signal' | 'fetchImpl'> = {},
+  options: Pick<GeminiRequestOptions, 'signal' | 'fetchImpl' | 'retryDelayMs'> = {},
 ): Promise<string> {
-  const { signal, fetchImpl = fetch } = options;
+  const { signal, fetchImpl = fetch, retryDelayMs } = options;
   const sanitized = sanitizeUserInput(rawQuestion, DEFAULT_MAX_INPUT_LENGTH);
 
   if (sanitized.length < MIN_QUESTION_LEN) {
@@ -445,6 +406,7 @@ export async function askAirQualityFollowUp(
       fetchImpl,
       signal,
       retryOnHtml: true,
+      retryDelayMs,
       serviceLabel: 'Assistant service',
       validate: validateAskEnvelope,
     },

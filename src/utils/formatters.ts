@@ -1,4 +1,5 @@
 import type { PollutantKey, UserProfile } from '../types/airQuality';
+import { sanitizeText } from '../../shared/primitives';
 
 const IST_TIMEZONE = 'Asia/Kolkata';
 export const DEFAULT_MAX_INPUT_LENGTH = 300;
@@ -6,6 +7,22 @@ export const AQI_CACHE_BUCKET_SIZE = 10;
 const MIN_NAQI_BUCKET_SCORE = 0;
 const MAX_NAQI_BUCKET_SCORE = 500;
 const SMALL_CONCENTRATION_THRESHOLD = 10;
+
+const IST_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  timeZone: IST_TIMEZONE,
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+
+const IST_HOUR_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  timeZone: IST_TIMEZONE,
+  hour: '2-digit',
+  hour12: true,
+});
 
 /**
  * Formats an ISO timestamp string or Date into a human-readable Indian Standard Time (IST) string.
@@ -17,16 +34,7 @@ export function formatIstTimestamp(input: string | Date): string {
     return 'Unavailable (IST)';
   }
 
-  const formatted = new Intl.DateTimeFormat('en-IN', {
-    timeZone: IST_TIMEZONE,
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  }).format(date);
-
+  const formatted = IST_TIMESTAMP_FORMATTER.format(date);
   return `${formatted.replace(/\bam\b/i, 'AM').replace(/\bpm\b/i, 'PM')} IST`;
 }
 
@@ -38,12 +46,7 @@ export function formatIstHour(isoString: string): string {
   if (Number.isNaN(date.getTime())) {
     return '--';
   }
-  const formatted = new Intl.DateTimeFormat('en-IN', {
-    timeZone: IST_TIMEZONE,
-    hour: '2-digit',
-    hour12: true,
-  }).format(date);
-
+  const formatted = IST_HOUR_FORMATTER.format(date);
   return formatted.replace(/\bam\b/i, 'AM').replace(/\bpm\b/i, 'PM');
 }
 
@@ -75,9 +78,7 @@ export function sanitizeUserInput(
   raw: string,
   maxLength = DEFAULT_MAX_INPUT_LENGTH,
 ): string {
-  const withoutControl = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[<>]/g, '');
-  const normalized = withoutControl.replace(/\s+/g, ' ').trim();
-  return normalized.slice(0, maxLength);
+  return sanitizeText(raw, maxLength);
 }
 
 /**

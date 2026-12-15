@@ -10,6 +10,7 @@ const MAX_BAR_HEIGHT_PCT = 100;
 export interface HourlyTrajectoryChartProps {
   title: string;
   hourlyForecast: readonly HourlyAqiPoint[];
+  attribution?: string;
 }
 
 /**
@@ -18,6 +19,7 @@ export interface HourlyTrajectoryChartProps {
 function HourlyTrajectoryChartComponent({
   title,
   hourlyForecast,
+  attribution = 'Open-Meteo hourly model',
 }: HourlyTrajectoryChartProps): ReactNode {
   if (hourlyForecast.length === 0) {
     return null;
@@ -30,10 +32,10 @@ function HourlyTrajectoryChartComponent({
   );
 
   return (
-    <div className="pt-5 border-t border-slate-100 space-y-3">
+    <div className="pt-5 border-t border-line space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-        <span className="text-xs text-slate-500">Open-Meteo hourly model</span>
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        <span className="text-xs text-ink-muted">{attribution}</span>
       </div>
 
       <div
@@ -57,16 +59,16 @@ function HourlyTrajectoryChartComponent({
               aria-label={`${point.hourLabelIst}: NAQI ${point.aqi}, ${point.category}`}
               className="flex flex-col items-center gap-1.5"
             >
-              <span className="text-[11px] font-mono tabular-nums font-medium text-slate-700">
+              <span className="text-[11px] font-mono tabular-nums font-medium text-ink-secondary">
                 {point.aqi}
               </span>
-              <div className="w-full h-16 bg-slate-100 rounded-md flex items-end overflow-hidden">
+              <div className="w-full h-16 bg-subtle rounded-md flex items-end overflow-hidden">
                 <div
                   className={`w-full rounded-t-sm transition-all ${barTokens.barClass}`}
                   style={{ height: `${heightPct}%` }}
                 />
               </div>
-              <span className="text-[10px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
+              <span className="text-[10px] font-mono tabular-nums text-ink-muted whitespace-nowrap">
                 {point.hourLabelIst.replace(':00', '')}
               </span>
             </div>

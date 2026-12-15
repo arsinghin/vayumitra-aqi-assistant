@@ -47,13 +47,13 @@ function FollowUpAssistantComponent({
     <section
       id="ask-assistant"
       aria-labelledby="qa-heading"
-      className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+      className="scroll-mt-20 bg-card border border-line rounded-xl p-6 space-y-5 transition-colors"
     >
       <div className="space-y-1">
-        <h2 id="qa-heading" className="text-lg font-bold tracking-tight text-slate-900">
+        <h2 id="qa-heading" className="text-lg font-bold tracking-tight text-ink">
           {copy.qaSectionTitle}
         </h2>
-        <p className="text-sm text-slate-600">{copy.qaSectionSubtitle}</p>
+        <p className="text-sm text-ink-secondary">{copy.qaSectionSubtitle}</p>
       </div>
 
       {/* Quick question starters */}
@@ -64,7 +64,7 @@ function FollowUpAssistantComponent({
             type="button"
             disabled={asking || disabled}
             onClick={() => handleQuickAsk(q)}
-            className="text-left text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 transition-colors disabled:opacity-50 cursor-pointer"
+            className="text-left text-xs font-medium text-ink-secondary bg-subtle/70 hover:bg-subtle hover:text-ink border border-line rounded-lg px-3 py-2 transition-colors disabled:opacity-50 cursor-pointer"
           >
             {q}
           </button>
@@ -79,7 +79,7 @@ function FollowUpAssistantComponent({
         className="space-y-3"
       >
         {messages.length === 0 && !asking && (
-          <p className="text-xs text-slate-500 py-2">{copy.qaEmptyPrompt}</p>
+          <p className="text-xs text-ink-muted py-2">{copy.qaEmptyPrompt}</p>
         )}
 
         {messages.map((msg) => (
@@ -87,13 +87,13 @@ function FollowUpAssistantComponent({
             key={msg.id}
             className={`rounded-lg px-4 py-3 text-sm leading-relaxed ${
               msg.role === 'user'
-                ? 'bg-slate-100 text-slate-900 ml-6 sm:ml-16'
-                : 'bg-teal-50/70 border border-teal-200/80 text-slate-900 mr-2 sm:mr-10'
+                ? 'bg-subtle text-ink ml-6 sm:ml-16'
+                : 'bg-selected border border-line-selected text-ink mr-2 sm:mr-10'
             }`}
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-1">
-              <span className="font-semibold text-slate-700">
-                {msg.role === 'user' ? 'You' : copy.brand}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted mb-1">
+              <span className="font-semibold text-ink-secondary">
+                {msg.role === 'user' ? copy.userRoleLabel : copy.brand}
               </span>
               <span className="font-mono tabular-nums">
                 {formatIstTimestamp(msg.timestampIso)}
@@ -106,14 +106,14 @@ function FollowUpAssistantComponent({
         {asking && (
           <div
             role="status"
-            className="rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600"
+            className="rounded-lg bg-subtle/70 border border-line px-4 py-3 text-xs text-ink-secondary"
           >
             {copy.qaThinking}
           </div>
         )}
 
         {askError && (
-          <p role="alert" className="text-xs text-rose-700 font-medium">
+          <p role="alert" className="text-xs text-naqi-verypoor-ink font-medium">
             {askError}
           </p>
         )}
@@ -124,11 +124,11 @@ function FollowUpAssistantComponent({
         <div className="flex items-center justify-between">
           <label
             htmlFor="qa-question-input"
-            className="text-xs font-semibold text-slate-700"
+            className="text-xs font-semibold text-ink-secondary"
           >
             {copy.qaInputLabel}
           </label>
-          <span className="text-[11px] font-mono tabular-nums text-slate-500">
+          <span className="text-[11px] font-mono tabular-nums text-ink-muted">
             {question.length}/{MAX_QUESTION_LEN}
           </span>
         </div>
@@ -141,13 +141,13 @@ function FollowUpAssistantComponent({
             disabled={asking || disabled}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={copy.qaInputPlaceholder}
-            className="flex-1 px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-teal-600 transition-colors disabled:opacity-60"
+            className="flex-1 px-3.5 py-2.5 text-sm bg-canvas border border-line-strong rounded-lg text-ink placeholder:text-ink-muted focus:bg-card focus:border-accent-border transition-colors disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={asking || disabled || question.trim().length < MIN_QUESTION_LEN}
             aria-busy={asking}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-action-ink bg-action hover:bg-action-hover disabled:bg-action-disabled disabled:text-action-disabled-ink disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Send className="w-4 h-4" aria-hidden="true" />
             <span>{copy.qaSubmitBtn}</span>

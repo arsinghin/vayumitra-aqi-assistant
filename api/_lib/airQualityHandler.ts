@@ -4,15 +4,23 @@
  * Security boundary:
  * - Reads OPENAQ_API_KEY exclusively from server-side process.env (never VITE_*).
  * - Strictly validates geographic coordinates before querying hardcoded HTTPS origins
- *   (Open-Meteo and OpenAQ v3), preventing SSRF.
+ *   (Open-Meteo and OpenAQ v3).
  * - Sanitizes optional city name metadata to strip control & delimiter characters.
  */
+
+import {
+  isRecord,
+  LruTtlCache,
+  normalizeIstIso,
+  sanitizeText,
+} from '../../shared/primitives.ts';
 
 const OPEN_METEO_AIR_QUALITY_URL =
   'https://air-quality-api.open-meteo.com/v1/air-quality';
 const OPENAQ_LOCATIONS_URL = 'https://api.openaq.org/v3/locations';
 const OPEN_METEO_TIMEOUT_MS = 8_000;
-const OPENAQ_TIMEOUT_MS = 5_000;
+/** Shared total budget across OpenAQ locations + latest lookups so optional enrichment never stalls hero AQI. */
+const OPENAQ_TOTAL_BUDGET_MS = 3_000;
 const OPENAQ_SEARCH_RADIUS_METERS = '15000';
 const OPENAQ_LOCATION_LIMIT = '3';
 const HOURLY_FORECAST_LIMIT = 12;
@@ -23,6 +31,8 @@ const MAX_LATITUDE = 90;
 const MIN_LONGITUDE = -180;
 const MAX_LONGITUDE = 180;
 const COORD_PRECISION_DECIMALS = 5;
+const SERVER_AQI_CACHE_TTL_MS = 5 * 60 * 1000;
+const SERVER_AQI_CACHE_MAX_ENTRIES = 200;
 
 export interface ServerPollutantReadings {
   pm25: number | null;
@@ -62,10 +72,18 @@ export interface ServerAirQualityOptions {
   openAqApiKey?: string;
   fetchImpl?: typeof fetch;
   cityName?: string;
+  bypassCache?: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+const serverAqiCache = new LruTtlCache<string, ServerAirQualityPayload>(
+  SERVER_AQI_CACHE_MAX_ENTRIES,
+  SERVER_AQI_CACHE_TTL_MS,
+);
+const inFlightAqiRequests = new Map<string, Promise<ServerAirQualityPayload>>();
+
+export function clearServerAirQualityCache(): void {
+  serverAqiCache.clear();
+  inFlightAqiRequests.clear();
 }
 
 function toFiniteNonNegative(value: unknown): number | null {
@@ -92,13 +110,7 @@ function convertCoUgToMg(coUg: number | null): number | null {
  * Strips control & angle-bracket delimiter characters and enforces a safe display length.
  */
 export function sanitizeCityLabel(raw: string | undefined): string {
-  if (!raw) return '';
-  return raw
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_CITY_LABEL_LEN);
+  return sanitizeText(raw, MAX_CITY_LABEL_LEN);
 }
 
 /**
@@ -106,13 +118,7 @@ export function sanitizeCityLabel(raw: string | undefined): string {
  * ISO 8601 strings with +05:30 offset.
  */
 export function normalizeServerIstIso(timeStr: string | undefined): string {
-  if (!timeStr) {
-    return new Date().toISOString();
-  }
-  if (/[Zz]|[+-]\d{2}:\d{2}$/.test(timeStr)) {
-    return timeStr;
-  }
-  return `${timeStr}:00+05:30`.replace(/(\d{2}:\d{2}:\d{2}):00\+05:30$/, '$1+05:30');
+  return normalizeIstIso(timeStr);
 }
 
 /**
@@ -265,6 +271,7 @@ async function fetchNearestOpenAqStation(
   longitude: number,
   apiKey: string,
   fetchImpl: typeof fetch,
+  signal: AbortSignal,
 ): Promise<OpenAqStationCandidate | null> {
   const locParams = new URLSearchParams({
     coordinates: `${latitude},${longitude}`,
@@ -274,7 +281,7 @@ async function fetchNearestOpenAqStation(
   const locRes = await fetchImpl(`${OPENAQ_LOCATIONS_URL}?${locParams.toString()}`, {
     method: 'GET',
     headers: { Accept: 'application/json', 'X-API-Key': apiKey },
-    signal: AbortSignal.timeout(OPENAQ_TIMEOUT_MS),
+    signal,
   });
   if (!locRes.ok) {
     return null;
@@ -346,12 +353,14 @@ async function tryFetchOpenAqServerStation(
   stationName: string;
   measurementTimeIso?: string;
 } | null> {
+  const sharedSignal = AbortSignal.timeout(OPENAQ_TOTAL_BUDGET_MS);
   try {
     const station = await fetchNearestOpenAqStation(
       latitude,
       longitude,
       apiKey,
       fetchImpl,
+      sharedSignal,
     );
     if (!station) {
       return null;
@@ -360,7 +369,7 @@ async function tryFetchOpenAqServerStation(
     const latestRes = await fetchImpl(`${OPENAQ_LOCATIONS_URL}/${station.id}/latest`, {
       method: 'GET',
       headers: { Accept: 'application/json', 'X-API-Key': apiKey },
-      signal: AbortSignal.timeout(OPENAQ_TIMEOUT_MS),
+      signal: sharedSignal,
     });
     if (!latestRes.ok) {
       return null;
@@ -393,26 +402,13 @@ async function tryFetchOpenAqServerStation(
   }
 }
 
-/**
- * Fetches live outdoor pollutant readings on the server using Open-Meteo as primary
- * and optionally blending OpenAQ v3 ground-station data when OPENAQ_API_KEY is set.
- */
-export async function fetchServerAirQuality(
+async function fetchUncachedAirQuality(
   latitude: number,
   longitude: number,
-  options: ServerAirQualityOptions = {},
+  trimmedKey: string,
+  fetchImpl: typeof fetch,
+  cityName?: string,
 ): Promise<ServerAirQualityPayload> {
-  const {
-    openAqApiKey = process.env.OPENAQ_API_KEY,
-    fetchImpl = fetch,
-    cityName,
-  } = options;
-
-  const trimmedKey =
-    typeof openAqApiKey === 'string' && openAqApiKey.trim().length > 0
-      ? openAqApiKey.trim()
-      : '';
-
   const [meteoData, openAqData] = await Promise.all([
     fetchOpenMeteo(latitude, longitude, fetchImpl),
     trimmedKey
@@ -448,4 +444,62 @@ export async function fetchServerAirQuality(
     measurementTimeIso,
     fetchedAtIso: new Date().toISOString(),
   };
+}
+
+/**
+ * Fetches live outdoor pollutant readings on the server using Open-Meteo as primary
+ * and optionally blending OpenAQ v3 ground-station data when OPENAQ_API_KEY is set.
+ * Includes a bounded 5-minute server cache and in-flight coalescing by rounded grid coordinates.
+ */
+export async function fetchServerAirQuality(
+  latitude: number,
+  longitude: number,
+  options: ServerAirQualityOptions = {},
+): Promise<ServerAirQualityPayload> {
+  const {
+    openAqApiKey = process.env.OPENAQ_API_KEY,
+    fetchImpl = fetch,
+    cityName,
+    bypassCache = false,
+  } = options;
+
+  const trimmedKey =
+    typeof openAqApiKey === 'string' && openAqApiKey.trim().length > 0
+      ? openAqApiKey.trim()
+      : '';
+
+  const useServerCache = !bypassCache && fetchImpl === fetch;
+  const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)}:${trimmedKey ? 'oaq' : 'om'}`;
+
+  if (useServerCache) {
+    const cached = serverAqiCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const existingInFlight = inFlightAqiRequests.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+  }
+
+  const pending = fetchUncachedAirQuality(
+    latitude,
+    longitude,
+    trimmedKey,
+    fetchImpl,
+    cityName,
+  );
+
+  if (!useServerCache) {
+    return pending;
+  }
+
+  inFlightAqiRequests.set(cacheKey, pending);
+  try {
+    const payload = await pending;
+    serverAqiCache.set(cacheKey, payload);
+    return payload;
+  } finally {
+    inFlightAqiRequests.delete(cacheKey);
+  }
 }

@@ -26,8 +26,8 @@ describe('aqiService (client proxy + server Open-Meteo/OpenAQ aggregator)', () =
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       expect(url).toContain('/api/air-quality?');
-      expect(url).toContain(`lat=${DELHI.latitude}`);
-      expect(url).toContain(`lon=${DELHI.longitude}`);
+      expect(url).toContain(`lat=${Number(DELHI.latitude.toFixed(3))}`);
+      expect(url).toContain(`lon=${Number(DELHI.longitude.toFixed(3))}`);
       return mockJsonResponse({
         readings: {
           pm25: 145,
@@ -188,5 +188,40 @@ describe('aqiService (client proxy + server Open-Meteo/OpenAQ aggregator)', () =
       expect(caught.retryable).toBe(true);
       expect(caught.message).toMatch(/Upstream telemetry failure/i);
     }
+  });
+
+  it('coalesces concurrent identical city fetches and keeps shared request alive if one waiter aborts', async () => {
+    let resolveFetch!: (res: Response) => void;
+    const globalFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const controller1 = new AbortController();
+    const controller2 = new AbortController();
+
+    const p1 = fetchLiveAirQuality(DELHI, { signal: controller1.signal });
+    const p2 = fetchLiveAirQuality(DELHI, { signal: controller2.signal });
+
+    expect(globalFetchSpy).toHaveBeenCalledTimes(1);
+
+    controller1.abort();
+    await expect(p1).rejects.toThrow();
+
+    resolveFetch(
+      mockJsonResponse({
+        readings: { pm25: 80, pm10: 140, no2: 32, co: 0.9, o3: 28 },
+        hourly: [],
+        source: 'Open-Meteo Air Quality',
+        measurementTimeIso: '2026-11-24T09:00:00+05:30',
+        fetchedAtIso: '2026-11-24T09:00:00+05:30',
+      }),
+    );
+
+    const data = await p2;
+    expect(data.readings.pm25).toBe(80);
+    globalFetchSpy.mockRestore();
   });
 });

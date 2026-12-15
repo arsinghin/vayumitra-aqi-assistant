@@ -24,19 +24,33 @@ interface AirQualityFetchState {
   error: string | null;
 }
 
+export interface GeoErrorMessages {
+  unsupported: string;
+  denied: string;
+  failed: string;
+}
+
+const DEFAULT_GEO_MESSAGES: GeoErrorMessages = {
+  unsupported: 'Browser geolocation is not supported on this device.',
+  denied: 'Location permission denied. Please choose a city from the list.',
+  failed: 'Could not determine your location. Please select a city manually.',
+};
+
+type GeoErrorCode = 'unsupported' | 'denied' | 'failed';
+
 /**
  * Custom hook managing live Indian city AQI telemetry with automatic request
  * cancellation via AbortController, 15-minute memory caching, and geolocation.
  */
 export function useAirQuality(
   initialCityOrId: string | IndianCity = 'delhi',
+  geoMessages: GeoErrorMessages = DEFAULT_GEO_MESSAGES,
 ): UseAirQualityResult {
-  const initialCity =
+  const [selectedCity, setSelectedCity] = useState<IndianCity>(() =>
     typeof initialCityOrId === 'string'
       ? (INDIAN_CITIES.find((c) => c.id === initialCityOrId) ?? INDIAN_CITIES[0])
-      : initialCityOrId;
-
-  const [selectedCity, setSelectedCity] = useState<IndianCity>(initialCity);
+      : initialCityOrId,
+  );
   const [refreshCounter, setRefreshCounter] = useState<number>(0);
   const [fetchState, setFetchState] = useState<AirQualityFetchState>({
     requestKey: '',
@@ -44,7 +58,7 @@ export function useAirQuality(
     error: null,
   });
   const [locating, setLocating] = useState<boolean>(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoErrorCode, setGeoErrorCode] = useState<GeoErrorCode | null>(null);
 
   const forceNextRef = useRef<boolean>(false);
   const activeRequestKey = `${selectedCity.id}:${refreshCounter}`;
@@ -86,9 +100,10 @@ export function useAirQuality(
   const loading = fetchState.requestKey !== activeRequestKey;
   const error = fetchState.requestKey === activeRequestKey ? fetchState.error : null;
   const aqiData = fetchState.data;
+  const geoError = geoErrorCode ? geoMessages[geoErrorCode] : null;
 
   const selectCity = useCallback((city: IndianCity) => {
-    setGeoError(null);
+    setGeoErrorCode(null);
     setSelectedCity(city);
   }, []);
 
@@ -98,10 +113,10 @@ export function useAirQuality(
   }, []);
 
   const detectLocation = useCallback(() => {
-    setGeoError(null);
+    setGeoErrorCode(null);
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoError('Browser geolocation is not supported on this device.');
+      setGeoErrorCode('unsupported');
       return;
     }
 
@@ -118,11 +133,9 @@ export function useAirQuality(
       (geoErr) => {
         setLocating(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setGeoError('Location permission denied. Please choose a city from the list.');
+          setGeoErrorCode('denied');
         } else {
-          setGeoError(
-            'Could not determine your location. Please select a city manually.',
-          );
+          setGeoErrorCode('failed');
         }
       },
       {

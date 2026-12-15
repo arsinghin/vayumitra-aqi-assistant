@@ -145,6 +145,8 @@ export function parseOpenAiSseText(
   return assembled.join('');
 }
 
+const MAX_SSE_STREAM_BYTES = 512_000;
+
 export async function readOpenAiSseStream(
   response: Response,
   providerLabel: string,
@@ -158,12 +160,17 @@ export async function readOpenAiSseStream(
   const decoder = new TextDecoder('utf-8');
   const assembled: string[] = [];
   let buffer = '';
+  let totalBytes = 0;
 
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) {
         break;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_SSE_STREAM_BYTES) {
+        throw new Error(`502 ${providerLabel} stream exceeded maximum response size.`);
       }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);

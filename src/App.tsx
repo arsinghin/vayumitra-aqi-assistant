@@ -4,6 +4,7 @@ import { EVALUATOR_PRESETS, INDIAN_CITIES } from './data/indianCities';
 import { getUiCopy } from './data/i18n';
 import { useAirQuality } from './hooks/useAirQuality';
 import { useRecommendations } from './hooks/useRecommendations';
+import { useTheme } from './hooks/useTheme';
 import { loadUserPreferences, saveUserPreferences } from './utils/userPreferences';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
@@ -18,6 +19,7 @@ import { FollowUpAssistant } from './components/FollowUpAssistant';
 const INITIAL_PRESET = EVALUATOR_PRESETS[0];
 
 function VayuMitraWorkspace(): ReactNode {
+  const { theme, toggleTheme } = useTheme();
   const [initialPrefs] = useState(() => loadUserPreferences());
   const [activePresetId, setActivePresetId] = useState<string | null>(() =>
     initialPrefs ? initialPrefs.activePresetId : INITIAL_PRESET.id,
@@ -31,6 +33,17 @@ function VayuMitraWorkspace(): ReactNode {
         },
   );
 
+  const copy = getUiCopy(profile.language);
+
+  const geoMessages = useMemo(
+    () => ({
+      unsupported: copy.geoUnsupportedError,
+      denied: copy.geoDeniedError,
+      failed: copy.geoFailedError,
+    }),
+    [copy.geoDeniedError, copy.geoFailedError, copy.geoUnsupportedError],
+  );
+
   const {
     selectedCity,
     aqiData,
@@ -41,7 +54,10 @@ function VayuMitraWorkspace(): ReactNode {
     selectCity,
     refresh: refreshAqi,
     detectLocation,
-  } = useAirQuality(initialPrefs ? initialPrefs.city : INITIAL_PRESET.cityId);
+  } = useAirQuality(
+    initialPrefs ? initialPrefs.city : INITIAL_PRESET.cityId,
+    geoMessages,
+  );
 
   useEffect(() => {
     saveUserPreferences(selectedCity, profile, activePresetId);
@@ -58,21 +74,32 @@ function VayuMitraWorkspace(): ReactNode {
     asking,
     askError,
     askQuestion,
-  } = useRecommendations(selectedCity.id, aqiData, aqiLoading, profile);
-
-  const copy = getUiCopy(profile.language);
+  } = useRecommendations(
+    selectedCity.id,
+    aqiData,
+    aqiLoading,
+    profile,
+    copy.minQuestionLengthError,
+  );
 
   const liveAnnouncement = useMemo(() => {
-    if (guidance && aqiData) {
-      return `Action plan ready for ${aqiData.city.name}. ${guidance.executiveSummary}`;
+    if (!aqiData) {
+      return '';
     }
-    if (aqiData) {
-      return aqiData.naqi.hasValidReading
-        ? `Updated live air quality for ${aqiData.city.name}: Indian NAQI ${aqiData.naqi.aqi}, category ${aqiData.naqi.category}.`
-        : `Live pollutant sensors are currently unavailable for ${aqiData.city.name}.`;
+    const cityLabel = profile.language === 'hi' ? aqiData.city.nameHi : aqiData.city.name;
+    if (guidance) {
+      return copy.announcementPlanReady
+        .replace('{city}', cityLabel)
+        .replace('{summary}', guidance.executiveSummary);
     }
-    return '';
-  }, [guidance, aqiData]);
+    if (aqiData.naqi.hasValidReading) {
+      return copy.announcementAqiUpdated
+        .replace('{city}', cityLabel)
+        .replace('{aqi}', String(aqiData.naqi.aqi))
+        .replace('{category}', aqiData.naqi.category);
+    }
+    return copy.announcementSensorsOffline.replace('{city}', cityLabel);
+  }, [guidance, aqiData, profile.language, copy]);
 
   const handleSelectPreset = useCallback(
     (preset: EvaluatorPreset) => {
@@ -107,12 +134,12 @@ function VayuMitraWorkspace(): ReactNode {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink transition-colors">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-teal-700 focus:text-white focus:rounded-lg focus:text-sm focus:font-semibold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-action focus:text-action-ink focus:rounded-lg focus:text-sm focus:font-semibold"
       >
-        Skip to main content
+        {copy.skipToMain}
       </a>
 
       {/* Accessible screen-reader announcement region for live telemetry & AI updates */}
@@ -124,7 +151,9 @@ function VayuMitraWorkspace(): ReactNode {
         copy={copy}
         refreshing={aqiLoading}
         showIndoorCare={guidance !== null}
+        theme={theme}
         onRefresh={refreshAqi}
+        onToggleTheme={toggleTheme}
       />
 
       <EvaluatorPresetsBar
@@ -210,10 +239,10 @@ function VayuMitraWorkspace(): ReactNode {
         </div>
       </main>
 
-      <footer className="bg-white border-t border-slate-200 mt-10">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
+      <footer className="bg-card border-t border-line mt-10 transition-colors">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-ink-muted">
           <p className="max-w-3xl leading-relaxed">{copy.footerNote}</p>
-          <span className="font-medium text-slate-600 whitespace-nowrap shrink-0">
+          <span className="font-medium text-ink-secondary whitespace-nowrap shrink-0">
             VayuMitra · India NAQI
           </span>
         </div>

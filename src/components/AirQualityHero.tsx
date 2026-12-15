@@ -77,19 +77,19 @@ function AirQualityHeroComponent({
         role="status"
         aria-busy="true"
         aria-label="Loading live air quality readings"
-        className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-6 animate-pulse"
+        className="scroll-mt-20 bg-card border border-line rounded-xl p-6 space-y-6 animate-pulse"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2">
-            <div className="h-4 w-36 bg-slate-200 rounded" />
-            <div className="h-9 w-56 bg-slate-200 rounded" />
-            <div className="h-3.5 w-72 bg-slate-100 rounded" />
+            <div className="h-4 w-36 bg-subtle rounded" />
+            <div className="h-9 w-56 bg-subtle rounded" />
+            <div className="h-3.5 w-72 bg-subtle/70 rounded" />
           </div>
-          <div className="h-20 w-40 bg-slate-100 rounded-lg" />
+          <div className="h-20 w-40 bg-subtle/70 rounded-lg" />
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-slate-100">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-line">
           {Array.from({ length: SKELETON_POLLUTANT_SLOTS }).map((_, idx) => (
-            <div key={idx} className="h-20 bg-slate-100 rounded-lg" />
+            <div key={idx} className="h-20 bg-subtle/70 rounded-lg" />
           ))}
         </div>
       </section>
@@ -101,17 +101,17 @@ function AirQualityHeroComponent({
       <section
         id="air-quality"
         role="alert"
-        className="scroll-mt-20 bg-white border border-rose-200 rounded-xl p-6 space-y-4"
+        className="scroll-mt-20 bg-card border border-naqi-verypoor-border rounded-xl p-6 space-y-4"
       >
-        <div className="flex items-center gap-2.5 text-rose-800">
+        <div className="flex items-center gap-2.5 text-naqi-verypoor-ink">
           <AlertOctagon className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <h1 className="text-lg font-bold">Live Air Quality Unavailable</h1>
+          <h1 className="text-lg font-bold">{copy.liveAqiUnavailableTitle}</h1>
         </div>
-        <p className="text-sm text-slate-600">{error}</p>
+        <p className="text-sm text-ink-secondary">{error}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-action-ink bg-action hover:bg-action-hover rounded-lg transition-colors cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
           <span>{copy.retryBtn}</span>
@@ -143,11 +143,11 @@ function AirQualityHeroComponent({
       aria-labelledby="aqi-city-heading"
       aria-live="polite"
       aria-busy={loading}
-      className="scroll-mt-20 bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+      className="scroll-mt-20 bg-card border border-line rounded-xl p-6 space-y-6 transition-colors"
     >
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div className="space-y-2.5 min-w-0 flex-1">
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-ink-muted">
             {copy.naqiLabel}
             <span className="mx-1.5" aria-hidden="true">
               ·
@@ -157,17 +157,19 @@ function AirQualityHeroComponent({
 
           <h1
             id="aqi-city-heading"
-            className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900"
+            className="text-2xl sm:text-3xl font-bold tracking-tight text-ink"
           >
             {cityDisplay}
           </h1>
 
-          <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">{healthNote}</p>
+          <p className="text-sm text-ink-secondary leading-relaxed max-w-2xl">
+            {healthNote}
+          </p>
 
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted pt-1">
             <span>
               {copy.dataSourceLabel}:{' '}
-              <strong className="font-semibold text-slate-700">
+              <strong className="font-semibold text-ink-secondary">
                 {aqiData.source} ({formatProvenanceLocation(aqiData)})
               </strong>
             </span>
@@ -184,39 +186,39 @@ function AirQualityHeroComponent({
           className={`shrink-0 rounded-xl border px-5 py-4 min-w-[220px] ${
             hasValidReading
               ? `${tokens.bgTintClass} ${tokens.borderClass}`
-              : 'bg-slate-50 border-slate-200'
+              : 'bg-subtle border-line-strong'
           }`}
         >
           <div className="flex items-baseline justify-between gap-4">
             <span
               data-testid="live-naqi-score"
               className={`text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight ${
-                hasValidReading ? tokens.textClass : 'text-slate-600'
+                hasValidReading ? tokens.textClass : 'text-ink-secondary'
               }`}
             >
               {hasValidReading ? aqiData.naqi.aqi : '—'}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-600">
+            <span className="text-xs font-mono tabular-nums text-ink-secondary">
               {hasValidReading ? `NAQI (${tokens.rangeLabel})` : 'NAQI (N/A)'}
             </span>
           </div>
 
           <div
             className={`mt-2.5 flex items-center gap-2 text-sm font-bold ${
-              hasValidReading ? tokens.textClass : 'text-slate-700'
+              hasValidReading ? tokens.textClass : 'text-ink'
             }`}
           >
             {hasValidReading ? (
               renderCategoryIcon(aqiData.naqi.category)
             ) : (
-              <CloudOff className="w-5 h-5 shrink-0 text-slate-500" aria-hidden="true" />
+              <CloudOff className="w-5 h-5 shrink-0 text-ink-muted" aria-hidden="true" />
             )}
             <span data-testid="live-naqi-category">{categoryLabel}</span>
           </div>
 
-          <p className="mt-1.5 text-xs text-slate-700">
+          <p className="mt-1.5 text-xs text-ink-secondary">
             {copy.dominantPollutant}:{' '}
-            <span className="font-mono font-semibold">
+            <span className="font-mono font-semibold text-ink">
               {hasValidReading ? aqiData.naqi.dominantLabel : 'N/A'}
             </span>
           </p>
@@ -226,9 +228,11 @@ function AirQualityHeroComponent({
       {error && (
         <div
           role="alert"
-          className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3"
+          className="text-xs text-naqi-moderate-ink bg-naqi-moderate-tint border border-naqi-moderate-border rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3"
         >
-          <span>Showing last cached reading. Refresh failed: {error}</span>
+          <span>
+            {copy.showingCachedRefreshFailed} {error}
+          </span>
           <button
             type="button"
             onClick={onRetry}
@@ -245,11 +249,13 @@ function AirQualityHeroComponent({
         dominantPollutant={aqiData.naqi.dominantPollutant}
         hasValidReading={hasValidReading}
         language={language}
+        notReportedLabel={copy.notReported}
       />
 
       <HourlyTrajectoryChart
         title={copy.hourlyOutlookTitle}
         hourlyForecast={aqiData.hourlyForecast}
+        attribution={copy.hourlyModelAttribution}
       />
     </section>
   );

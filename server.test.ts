@@ -1,7 +1,8 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createServerApp } from './server';
+import { clearRateLimitBuckets } from './api/_lib/security';
 
 describe('Express server Express 5 compatibility & unified API routing', () => {
   let server: Server;
@@ -16,6 +17,10 @@ describe('Express server Express 5 compatibility & unified API routing', () => {
         resolve();
       });
     });
+  });
+
+  beforeEach(() => {
+    clearRateLimitBuckets();
   });
 
   afterAll(async () => {
@@ -93,5 +98,42 @@ describe('Express server Express 5 compatibility & unified API routing', () => {
       nodeEnv: 'production',
     });
     expect(prodApp).toBeDefined();
+  });
+
+  it('rejects oversized payloads (413), cross-origin requests (403), missing JSON content-type (415), and excessive requests (429)', async () => {
+    const hugeRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'x'.repeat(25_000) }),
+    });
+    expect(hugeRes.status).toBe(413);
+
+    const crossOriginRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+      },
+      body: JSON.stringify({ question: 'hello' }),
+    });
+    expect(crossOriginRes.status).toBe(403);
+
+    const missingCtRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      body: '{"question":"hello"}',
+    });
+    expect(missingCtRes.status).toBe(415);
+
+    // Exhaust the 15 req/min rate limit on /api/ask using invalid-body requests (400) before hitting 429
+    let lastStatus = 0;
+    for (let i = 0; i < 16; i += 1) {
+      const res = await fetch(`${baseUrl}/api/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: 'hi' }),
+      });
+      lastStatus = res.status;
+    }
+    expect(lastStatus).toBe(429);
   });
 });

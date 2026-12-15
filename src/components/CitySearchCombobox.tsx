@@ -45,6 +45,9 @@ function CitySearchComboboxComponent({
   const comboboxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!dropdownOpen) {
+      return;
+    }
     function handleOutsideClick(event: MouseEvent): void {
       if (
         comboboxRef.current &&
@@ -56,7 +59,7 @@ function CitySearchComboboxComponent({
     }
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+  }, [dropdownOpen]);
 
   const safeHighlightedIndex =
     combinedSuggestions.length === 0
@@ -119,19 +122,19 @@ function CitySearchComboboxComponent({
     <div ref={comboboxRef} className="relative">
       <label
         htmlFor="city-search-input"
-        className="block text-xs font-semibold text-slate-700 mb-1.5"
+        className="block text-xs font-semibold text-ink-secondary mb-1.5"
       >
         {copy.citySearchLabel}
       </label>
       <div className="relative">
         {searchingRemote ? (
           <Loader2
-            className="w-4 h-4 text-teal-700 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none animate-spin"
+            className="w-4 h-4 text-accent absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none animate-spin"
             aria-hidden="true"
           />
         ) : (
           <Search
-            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
         )}
@@ -153,7 +156,7 @@ function CitySearchComboboxComponent({
           }}
           onKeyDown={handleKeyDown}
           placeholder={copy.citySearchPlaceholder}
-          className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-teal-600 transition-colors"
+          className="w-full pl-9 pr-8 py-2 text-sm bg-canvas border border-line-strong rounded-lg text-ink placeholder:text-ink-muted focus:bg-card focus:border-accent-border transition-colors"
         />
         {searchInput.length > 0 && (
           <button
@@ -163,7 +166,7 @@ function CitySearchComboboxComponent({
               resetSearch();
               setDropdownOpen(false);
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink rounded cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -175,7 +178,7 @@ function CitySearchComboboxComponent({
           id="city-search-listbox"
           role="listbox"
           aria-label={copy.citySearchLabel}
-          className="absolute z-30 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-lg shadow-sm max-h-64 overflow-y-auto divide-y divide-slate-100"
+          className="absolute z-30 left-0 right-0 mt-1.5 bg-card border border-line-strong rounded-lg shadow-sm dark:shadow-lg dark:shadow-black/40 max-h-64 overflow-y-auto divide-y divide-line"
         >
           {combinedSuggestions.map((city, idx) => (
             <button
@@ -188,13 +191,13 @@ function CitySearchComboboxComponent({
               onClick={() => selectSuggestion(city)}
               className={`w-full min-h-[40px] px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                 idx === safeHighlightedIndex
-                  ? 'bg-teal-50 text-teal-950'
-                  : 'bg-white text-slate-900 hover:bg-slate-50'
+                  ? 'bg-selected text-ink'
+                  : 'bg-card text-ink hover:bg-subtle'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
                 <MapPin
-                  className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                  className="w-3.5 h-3.5 text-ink-muted shrink-0"
                   aria-hidden="true"
                 />
                 <span className="truncate text-sm font-medium">
@@ -203,16 +206,16 @@ function CitySearchComboboxComponent({
                     : city.name}
                 </span>
               </span>
-              <span className="text-xs text-slate-500 shrink-0 truncate max-w-[42%]">
+              <span className="text-xs text-ink-muted shrink-0 truncate max-w-[42%]">
                 {city.state}
               </span>
             </button>
           ))}
 
           {searchingRemote && (
-            <div className="px-3 py-2.5 text-xs text-slate-500 flex items-center gap-2">
+            <div className="px-3 py-2.5 text-xs text-ink-muted flex items-center gap-2">
               <Loader2
-                className="w-3.5 h-3.5 animate-spin text-teal-700"
+                className="w-3.5 h-3.5 animate-spin text-accent"
                 aria-hidden="true"
               />
               <span>{copy.citySearching}</span>
@@ -220,7 +223,7 @@ function CitySearchComboboxComponent({
           )}
 
           {!searchingRemote && combinedSuggestions.length === 0 && !searchError && (
-            <div className="px-3 py-3 text-xs text-slate-500 flex items-center justify-between gap-2">
+            <div className="px-3 py-3 text-xs text-ink-muted flex items-center justify-between gap-2">
               <span>{copy.cityNoResults}</span>
               <button
                 type="button"
@@ -228,7 +231,7 @@ function CitySearchComboboxComponent({
                   resetSearch();
                   setDropdownOpen(false);
                 }}
-                className="text-teal-700 font-medium hover:underline cursor-pointer whitespace-nowrap"
+                className="text-accent font-medium hover:underline cursor-pointer whitespace-nowrap"
               >
                 {copy.cityClearSearch}
               </button>
@@ -236,7 +239,7 @@ function CitySearchComboboxComponent({
           )}
 
           {searchError && (
-            <div role="alert" className="px-3 py-2.5 text-xs text-rose-700">
+            <div role="alert" className="px-3 py-2.5 text-xs text-naqi-verypoor-ink">
               {searchError}
             </div>
           )}

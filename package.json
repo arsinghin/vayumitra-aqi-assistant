@@ -32,7 +32,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "vite build",
+    "build": "NODE_ENV=production vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint:oxlint": "oxlint -c .oxlintrc.json .",

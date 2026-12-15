@@ -96,10 +96,10 @@ function ProfileControlsComponent({
   return (
     <section
       aria-labelledby="profile-heading"
-      className="bg-white border border-slate-200 rounded-xl p-5 space-y-5"
+      className="bg-card border border-line rounded-xl p-5 space-y-5 transition-colors"
     >
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-        <h2 id="profile-heading" className="text-base font-bold text-slate-900">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-line">
+        <h2 id="profile-heading" className="text-base font-bold text-ink">
           {copy.profileHeading}
         </h2>
       </div>
@@ -117,7 +117,7 @@ function ProfileControlsComponent({
           <div>
             <label
               htmlFor="city-select"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-ink-secondary mb-1.5"
             >
               {copy.citySelectLabel}
             </label>
@@ -128,7 +128,7 @@ function ProfileControlsComponent({
                 const match = selectOptions.find((c) => c.id === e.target.value);
                 if (match) onSelectCity(match);
               }}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-teal-600 transition-colors cursor-pointer"
+              className="w-full px-3 py-2 text-sm bg-canvas border border-line-strong rounded-lg text-ink focus:border-accent-border transition-colors cursor-pointer"
             >
               {selectOptions.map((city) => (
                 <option key={city.id} value={city.id}>
@@ -145,15 +145,15 @@ function ProfileControlsComponent({
             onClick={onDetectLocation}
             disabled={locating}
             aria-busy={locating}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-ink bg-subtle hover:bg-selected border border-line-strong rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
           >
-            <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <LocateFixed className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />
             <span>{locating ? copy.locating : copy.useMyLocation}</span>
           </button>
         </div>
 
         {geoError && (
-          <p role="alert" className="text-xs text-rose-700">
+          <p role="alert" className="text-xs text-naqi-verypoor-ink">
             {geoError}
           </p>
         )}
@@ -162,7 +162,7 @@ function ProfileControlsComponent({
       <div>
         <label
           htmlFor="persona-select"
-          className="block text-xs font-semibold text-slate-700 mb-1.5"
+          className="block text-xs font-semibold text-ink-secondary mb-1.5"
         >
           {copy.personaLabel}
         </label>
@@ -173,7 +173,7 @@ function ProfileControlsComponent({
             const matched = PERSONA_KEYS.find((key) => key === e.target.value);
             if (matched) onUpdateProfile({ persona: matched });
           }}
-          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-teal-600 transition-colors cursor-pointer"
+          className="w-full px-3 py-2 text-sm bg-canvas border border-line-strong rounded-lg text-ink focus:border-accent-border transition-colors cursor-pointer"
         >
           {PERSONA_KEYS.map((key) => (
             <option key={key} value={key}>
@@ -184,7 +184,7 @@ function ProfileControlsComponent({
       </div>
 
       <fieldset className="space-y-1.5">
-        <legend className="text-xs font-semibold text-slate-700">
+        <legend className="text-xs font-semibold text-ink-secondary">
           {copy.commuteLabel}
         </legend>
         <div className="grid grid-cols-2 gap-2">
@@ -198,8 +198,8 @@ function ProfileControlsComponent({
                 onClick={() => onUpdateProfile({ commuteMode: mode })}
                 className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors truncate cursor-pointer ${
                   active
-                    ? 'bg-teal-700 text-white border-teal-700'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-action text-action-ink border-action'
+                    : 'bg-subtle/70 text-ink-secondary border-line hover:bg-subtle hover:text-ink'
                 }`}
               >
                 {copy.commutes[mode]}
@@ -210,10 +210,10 @@ function ProfileControlsComponent({
       </fieldset>
 
       <fieldset className="space-y-1.5">
-        <legend className="text-xs font-semibold text-slate-700">
+        <legend className="text-xs font-semibold text-ink-secondary">
           {copy.routineLabel}
         </legend>
-        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-subtle rounded-lg">
           {ROUTINE_KEYS.map((focus) => {
             const active = profile.routineFocus === focus;
             return (
@@ -223,9 +223,7 @@ function ProfileControlsComponent({
                 aria-pressed={active}
                 onClick={() => onUpdateProfile({ routineFocus: focus })}
                 className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                  active ? 'bg-card text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 {copy.routines[focus]}
@@ -236,18 +234,18 @@ function ProfileControlsComponent({
       </fieldset>
 
       <fieldset className="space-y-1.5">
-        <legend className="text-xs font-semibold text-slate-700">
+        <legend className="text-xs font-semibold text-ink-secondary">
           {copy.purifierLabel}
         </legend>
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-subtle rounded-lg">
           <button
             type="button"
             aria-pressed={profile.hasAirPurifier}
             onClick={() => onUpdateProfile({ hasAirPurifier: true })}
             className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               profile.hasAirPurifier
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-card text-ink shadow-sm'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             {copy.purifierYes}
@@ -258,8 +256,8 @@ function ProfileControlsComponent({
             onClick={() => onUpdateProfile({ hasAirPurifier: false })}
             className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               !profile.hasAirPurifier
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-card text-ink shadow-sm'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             {copy.purifierNo}
@@ -267,13 +265,13 @@ function ProfileControlsComponent({
         </div>
       </fieldset>
 
-      <div className="pt-2 border-t border-slate-100">
+      <div className="pt-2 border-t border-line">
         <button
           type="button"
           onClick={onTriggerPlan}
           disabled={generating || !canGenerate}
           aria-busy={generating}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-action-ink bg-action hover:bg-action-hover disabled:bg-action-disabled disabled:text-action-disabled-ink disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
         >
           <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>

@@ -1,42 +1,19 @@
 import type { IndianCity } from '../types/airQuality';
 import { sanitizeUserInput } from '../utils/formatters';
 import { fetchSafeJson } from '../utils/safeFetchJson';
+import { isRecord, LruTtlCache } from '../../shared/primitives';
 
 const MAX_SEARCH_CACHE_ENTRIES = 50;
 const MAX_SEARCH_QUERY_LEN = 60;
 const MIN_SEARCH_QUERY_LEN = 2;
 const API_CITIES_PATH = '/api/cities';
 
-const citySearchCache = new Map<string, IndianCity[]>();
+const citySearchCache = new LruTtlCache<string, IndianCity[]>(MAX_SEARCH_CACHE_ENTRIES);
+const inFlightCitySearch = new Map<string, Promise<IndianCity[]>>();
 
 export function clearCitySearchCache(): void {
   citySearchCache.clear();
-}
-
-function getCachedCitySearch(key: string): IndianCity[] | null {
-  const cached = citySearchCache.get(key);
-  if (!cached) {
-    return null;
-  }
-  citySearchCache.delete(key);
-  citySearchCache.set(key, cached);
-  return cached;
-}
-
-function setBoundedCitySearchCache(key: string, results: IndianCity[]): void {
-  if (citySearchCache.has(key)) {
-    citySearchCache.delete(key);
-  } else if (citySearchCache.size >= MAX_SEARCH_CACHE_ENTRIES) {
-    const oldestKey = citySearchCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      citySearchCache.delete(oldestKey);
-    }
-  }
-  citySearchCache.set(key, results);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  inFlightCitySearch.clear();
 }
 
 function isIndianCity(value: unknown): value is IndianCity {
@@ -81,24 +58,40 @@ export async function searchIndianCitiesLive(
   }
 
   const cacheKey = query.toLowerCase();
-  const cached = getCachedCitySearch(cacheKey);
+  const cached = citySearchCache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
-  const params = new URLSearchParams({ q: query });
-  const results = await fetchSafeJson<IndianCity[]>(
-    `${API_CITIES_PATH}?${params.toString()}`,
-    { method: 'GET', headers: { Accept: 'application/json' } },
-    {
-      fetchImpl,
-      signal,
-      retryOnHtml: true,
-      serviceLabel: 'City search',
-      validate: validateCitySearchResponse,
-    },
-  );
+  const execute = async (): Promise<IndianCity[]> => {
+    const params = new URLSearchParams({ q: query });
+    const results = await fetchSafeJson<IndianCity[]>(
+      `${API_CITIES_PATH}?${params.toString()}`,
+      { method: 'GET', headers: { Accept: 'application/json' } },
+      {
+        fetchImpl,
+        signal,
+        retryOnHtml: true,
+        serviceLabel: 'City search',
+        validate: validateCitySearchResponse,
+      },
+    );
+    citySearchCache.set(cacheKey, results);
+    return results;
+  };
 
-  setBoundedCitySearchCache(cacheKey, results);
-  return results;
+  if (fetchImpl !== fetch || signal) {
+    return execute();
+  }
+
+  const existing = inFlightCitySearch.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+
+  const pending = execute().finally(() => {
+    inFlightCitySearch.delete(cacheKey);
+  });
+  inFlightCitySearch.set(cacheKey, pending);
+  return pending;
 }

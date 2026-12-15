@@ -19,14 +19,12 @@ import type {
   QueryValue,
 } from './api/_lib/httpTypes.ts';
 import { applyApiSecurityHeaders } from './api/_lib/security.ts';
+import { PRODUCTION_CSP } from './shared/primitives.ts';
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirPath = path.dirname(currentFilePath);
 
 const PORT = Number(process.env.PORT) || 3000;
-
-const PRODUCTION_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
 function toApiQuery(rawQuery: Request['query']): Record<string, QueryValue> {
   const query: Record<string, QueryValue> = {};
@@ -45,7 +43,7 @@ function toApiQuery(rawQuery: Request['query']): Record<string, QueryValue> {
   return query;
 }
 
-function toApiRequest(req: Request): ApiRequest {
+function toApiRequest(req: Request, trustProxy: boolean): ApiRequest {
   const headers: Record<string, HeaderValue> = {};
   for (const [key, value] of Object.entries(req.headers)) {
     headers[key] = value;
@@ -55,6 +53,7 @@ function toApiRequest(req: Request): ApiRequest {
     query: toApiQuery(req.query),
     headers,
     body: req.body,
+    clientIp: trustProxy ? req.ip : undefined,
     socket: {
       remoteAddress: req.socket?.remoteAddress,
     },
@@ -83,9 +82,11 @@ type SharedApiHandler = (req: ApiRequest, res: ApiResponse) => void | Promise<vo
  * Adapts framework-agnostic Vercel Serverless API handlers directly onto Express,
  * keeping local dev/prod routing 100% identical to production Vercel deployments.
  */
-function adaptApiHandler(handler: SharedApiHandler) {
+function adaptApiHandler(handler: SharedApiHandler, trustProxy: boolean) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    Promise.resolve(handler(toApiRequest(req), toApiResponse(res))).catch(next);
+    Promise.resolve(handler(toApiRequest(req, trustProxy), toApiResponse(res))).catch(
+      next,
+    );
   };
 }
 
@@ -97,14 +98,20 @@ interface ExpressBodyParserError extends Error {
 export interface CreateServerAppOptions {
   attachFrontend?: boolean;
   nodeEnv?: string;
+  trustProxy?: boolean;
 }
 
 export async function createServerApp(
   options: CreateServerAppOptions = {},
 ): Promise<Express> {
-  const { attachFrontend = true, nodeEnv = process.env.NODE_ENV } = options;
+  const {
+    attachFrontend = true,
+    nodeEnv = process.env.NODE_ENV,
+    trustProxy = process.env.TRUST_PROXY === 'true',
+  } = options;
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy ? 1 : false);
   app.use(express.json({ limit: '16kb' }));
 
   // Apply hardened HTTP response headers globally
@@ -136,11 +143,11 @@ export async function createServerApp(
   );
 
   // Delegate every API route directly to the shared Vercel Serverless handlers
-  app.all('/api/health', adaptApiHandler(healthHandler));
-  app.all('/api/cities', adaptApiHandler(citiesHandler));
-  app.all('/api/air-quality', adaptApiHandler(airQualityHandler));
-  app.all('/api/recommendations', adaptApiHandler(recommendationsHandler));
-  app.all('/api/ask', adaptApiHandler(askHandler));
+  app.all('/api/health', adaptApiHandler(healthHandler, trustProxy));
+  app.all('/api/cities', adaptApiHandler(citiesHandler, trustProxy));
+  app.all('/api/air-quality', adaptApiHandler(airQualityHandler, trustProxy));
+  app.all('/api/recommendations', adaptApiHandler(recommendationsHandler, trustProxy));
+  app.all('/api/ask', adaptApiHandler(askHandler, trustProxy));
 
   // Strict JSON 404 boundary for all unknown /api/* paths (Express 4 & 5 compatible)
   app.use('/api', (_req: Request, res: Response) => {
@@ -164,12 +171,21 @@ export async function createServerApp(
       app.use(vite.middlewares);
     } else {
       const distPath = path.resolve(currentDirPath, 'dist');
+      const assetsPath = path.join(distPath, 'assets');
+      app.use(
+        '/assets',
+        express.static(assetsPath, {
+          maxAge: '1y',
+          immutable: true,
+        }),
+      );
       app.use(express.static(distPath));
       app.use((req: Request, res: Response, next: NextFunction) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           next();
           return;
         }
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }
@@ -180,9 +196,18 @@ export async function createServerApp(
 
 async function startServer(): Promise<void> {
   const app = await createServerApp();
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     process.stdout.write(`VayuMitra server listening on http://localhost:${PORT}\n`);
   });
+
+  const shutdown = (): void => {
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 const isDirectExecution =

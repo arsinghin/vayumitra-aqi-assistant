@@ -1,13 +1,14 @@
-import type {
-  CommuteMode,
-  HouseholdPersona,
-  IndianCity,
-  LanguageCode,
-  RoutineFocus,
-  UserProfile,
-} from '../types/airQuality';
+import type { IndianCity, UserProfile } from '../types/airQuality';
 import { EVALUATOR_PRESETS } from '../data/indianCities';
 import { sanitizeUserInput } from './formatters';
+import {
+  ALLOWED_COMMUTES,
+  ALLOWED_LANGUAGES,
+  ALLOWED_PERSONAS,
+  ALLOWED_ROUTINES,
+  isAllowedValue,
+  isRecord,
+} from '../../shared/primitives';
 
 export const USER_PREFERENCES_STORAGE_KEY = 'vayumitra.preferences.v1';
 const STORAGE_SCHEMA_VERSION = 1;
@@ -18,28 +19,6 @@ const MAX_LAT = 90;
 const MIN_LON = -180;
 const MAX_LON = 180;
 
-const VALID_PERSONAS: ReadonlySet<HouseholdPersona> = new Set<HouseholdPersona>([
-  'parents_young_children',
-  'senior_citizens',
-  'working_commuter',
-  'student_athlete',
-  'rwa_coordinator',
-]);
-
-const VALID_COMMUTES: ReadonlySet<CommuteMode> = new Set<CommuteMode>([
-  'car',
-  'two_wheeler',
-  'metro_transit',
-  'walk_cycle',
-]);
-
-const VALID_ROUTINES: ReadonlySet<RoutineFocus> = new Set<RoutineFocus>([
-  'morning',
-  'afternoon',
-  'evening',
-]);
-
-const VALID_LANGUAGES: ReadonlySet<LanguageCode> = new Set<LanguageCode>(['en', 'hi']);
 const VALID_PRESET_IDS: ReadonlySet<string> = new Set<string>(
   EVALUATOR_PRESETS.map((preset) => preset.id),
 );
@@ -49,10 +28,6 @@ export interface StoredUserPreferences {
   city: IndianCity;
   profile: UserProfile;
   activePresetId: string | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseStoredCity(raw: unknown): IndianCity | null {
@@ -99,32 +74,24 @@ function parseStoredProfile(raw: unknown): UserProfile | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const persona = raw.persona;
-  const commuteMode = raw.commuteMode;
-  const routineFocus = raw.routineFocus;
-  const hasAirPurifier = raw.hasAirPurifier;
-  const language = raw.language;
+  const { persona, commuteMode, routineFocus, hasAirPurifier, language } = raw;
 
   if (
-    typeof persona !== 'string' ||
-    !VALID_PERSONAS.has(persona as HouseholdPersona) ||
-    typeof commuteMode !== 'string' ||
-    !VALID_COMMUTES.has(commuteMode as CommuteMode) ||
-    typeof routineFocus !== 'string' ||
-    !VALID_ROUTINES.has(routineFocus as RoutineFocus) ||
+    !isAllowedValue(ALLOWED_PERSONAS, persona) ||
+    !isAllowedValue(ALLOWED_COMMUTES, commuteMode) ||
+    !isAllowedValue(ALLOWED_ROUTINES, routineFocus) ||
     typeof hasAirPurifier !== 'boolean' ||
-    typeof language !== 'string' ||
-    !VALID_LANGUAGES.has(language as LanguageCode)
+    !isAllowedValue(ALLOWED_LANGUAGES, language)
   ) {
     return null;
   }
 
   return {
-    persona: persona as HouseholdPersona,
-    commuteMode: commuteMode as CommuteMode,
-    routineFocus: routineFocus as RoutineFocus,
+    persona,
+    commuteMode,
+    routineFocus,
     hasAirPurifier,
-    language: language as LanguageCode,
+    language,
   };
 }
 

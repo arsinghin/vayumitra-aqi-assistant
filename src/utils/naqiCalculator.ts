@@ -223,50 +223,50 @@ export function getNaqiVisualTokens(category: NaqiCategory): NaqiVisualTokens {
   switch (category) {
     case 'Good':
       return {
-        textClass: 'text-emerald-800',
-        bgTintClass: 'bg-emerald-50',
-        borderClass: 'border-emerald-200',
-        barClass: 'bg-emerald-600',
+        textClass: 'text-naqi-good-ink',
+        bgTintClass: 'bg-naqi-good-tint',
+        borderClass: 'border-naqi-good-border',
+        barClass: 'bg-naqi-good-bar',
         rangeLabel: '0–50',
       };
     case 'Satisfactory':
       return {
-        textClass: 'text-lime-800',
-        bgTintClass: 'bg-lime-50',
-        borderClass: 'border-lime-200',
-        barClass: 'bg-lime-600',
+        textClass: 'text-naqi-satisfactory-ink',
+        bgTintClass: 'bg-naqi-satisfactory-tint',
+        borderClass: 'border-naqi-satisfactory-border',
+        barClass: 'bg-naqi-satisfactory-bar',
         rangeLabel: '51–100',
       };
     case 'Moderate':
       return {
-        textClass: 'text-amber-800',
-        bgTintClass: 'bg-amber-50',
-        borderClass: 'border-amber-200',
-        barClass: 'bg-amber-600',
+        textClass: 'text-naqi-moderate-ink',
+        bgTintClass: 'bg-naqi-moderate-tint',
+        borderClass: 'border-naqi-moderate-border',
+        barClass: 'bg-naqi-moderate-bar',
         rangeLabel: '101–200',
       };
     case 'Poor':
       return {
-        textClass: 'text-orange-800',
-        bgTintClass: 'bg-orange-50',
-        borderClass: 'border-orange-200',
-        barClass: 'bg-orange-600',
+        textClass: 'text-naqi-poor-ink',
+        bgTintClass: 'bg-naqi-poor-tint',
+        borderClass: 'border-naqi-poor-border',
+        barClass: 'bg-naqi-poor-bar',
         rangeLabel: '201–300',
       };
     case 'Very Poor':
       return {
-        textClass: 'text-red-800',
-        bgTintClass: 'bg-red-50',
-        borderClass: 'border-red-200',
-        barClass: 'bg-red-600',
+        textClass: 'text-naqi-verypoor-ink',
+        bgTintClass: 'bg-naqi-verypoor-tint',
+        borderClass: 'border-naqi-verypoor-border',
+        barClass: 'bg-naqi-verypoor-bar',
         rangeLabel: '301–400',
       };
     case 'Severe':
       return {
-        textClass: 'text-rose-900',
-        bgTintClass: 'bg-rose-50',
-        borderClass: 'border-rose-300',
-        barClass: 'bg-rose-800',
+        textClass: 'text-naqi-severe-ink',
+        bgTintClass: 'bg-naqi-severe-tint',
+        borderClass: 'border-naqi-severe-border',
+        barClass: 'bg-naqi-severe-bar',
         rangeLabel: '401–500',
       };
   }

@@ -1,12 +1,43 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiRequest, ApiResponse } from './httpTypes';
 import {
   applyApiSecurityHeaders,
   checkRateLimit,
   clearRateLimitBuckets,
+  createGuardedApiHandler,
+  extractClientIp,
   validateJsonPayload,
   verifySameOrigin,
 } from './security';
+
+function createMockResponse(): {
+  res: ApiResponse;
+  statusCode: () => number;
+  body: () => unknown;
+  headers: Record<string, string>;
+} {
+  let code = 200;
+  let payload: unknown;
+  const headers: Record<string, string> = {};
+  const res: ApiResponse = {
+    status(nextCode: number) {
+      code = nextCode;
+      return res;
+    },
+    json(data: unknown) {
+      payload = data;
+    },
+    setHeader(name: string, value: string) {
+      headers[name] = value;
+    },
+  };
+  return {
+    res,
+    statusCode: () => code,
+    body: () => payload,
+    headers,
+  };
+}
 
 describe('API security helpers', () => {
   beforeEach(() => {
@@ -31,6 +62,16 @@ describe('API security helpers', () => {
       },
     };
     expect(verifySameOrigin(forwardedSameOrigin).allowed).toBe(true);
+
+    // Untrusted x-forwarded-host on non-loopback host without VERCEL/TRUST_PROXY must be rejected
+    const spoofedForwardedHostReq: ApiRequest = {
+      headers: {
+        host: 'vayumitra.example.com',
+        'x-forwarded-host': 'attacker.example',
+        origin: 'https://attacker.example',
+      },
+    };
+    expect(verifySameOrigin(spoofedForwardedHostReq).allowed).toBe(false);
 
     const evilOriginReq: ApiRequest = {
       headers: {
@@ -57,6 +98,30 @@ describe('API security helpers', () => {
     expect(verifySameOrigin(evilRefererReq).allowed).toBe(false);
   });
 
+  it('ignores spoofed X-Forwarded-For when socket peer exists and prioritizes x-vercel-forwarded-for', () => {
+    const directPeerReq: ApiRequest = {
+      headers: { 'x-forwarded-for': '1.2.3.4' },
+      socket: { remoteAddress: '198.51.100.7' },
+    };
+    expect(extractClientIp(directPeerReq)).toBe('198.51.100.7');
+
+    const vercelReq: ApiRequest = {
+      headers: {
+        'x-vercel-forwarded-for': '203.0.113.9, 10.0.0.1',
+        'x-forwarded-for': '1.2.3.4',
+      },
+      socket: { remoteAddress: '198.51.100.7' },
+    };
+    expect(extractClientIp(vercelReq)).toBe('203.0.113.9');
+
+    const trustedExpressReq: ApiRequest = {
+      headers: { 'x-forwarded-for': '1.2.3.4' },
+      clientIp: '198.51.100.25',
+      socket: { remoteAddress: '127.0.0.1' },
+    };
+    expect(extractClientIp(trustedExpressReq)).toBe('198.51.100.25');
+  });
+
   it('enforces per-IP sliding-window rate limits with Retry-After calculation', () => {
     const req: ApiRequest = {
       headers: { 'x-forwarded-for': '203.0.113.42' },
@@ -77,12 +142,20 @@ describe('API security helpers', () => {
     expect(checkRateLimit(req, 'ask', 2, 60_000, t0 + 61_000).allowed).toBe(true);
   });
 
-  it('rejects oversized JSON payloads (413) and non-JSON content types (415)', () => {
+  it('rejects missing or non-JSON content types (415) and oversized JSON payloads (413)', () => {
     const validReq: ApiRequest = {
       headers: { 'content-type': 'application/json' },
       body: { ok: true },
     };
     expect(validateJsonPayload(validReq, 16_384).allowed).toBe(true);
+
+    const missingTypeReq: ApiRequest = {
+      headers: {},
+      body: { ok: true },
+    };
+    const missingType = validateJsonPayload(missingTypeReq, 16_384);
+    expect(missingType.allowed).toBe(false);
+    expect(missingType.status).toBe(415);
 
     const wrongTypeReq: ApiRequest = {
       headers: { 'content-type': 'text/plain' },
@@ -102,19 +175,72 @@ describe('API security helpers', () => {
   });
 
   it('applies standard API security headers', () => {
-    const headers: Record<string, string> = {};
-    const mockRes: ApiResponse = {
-      status: () => mockRes,
-      json: () => undefined,
-      setHeader: (name: string, value: string) => {
-        headers[name] = value;
-      },
-    };
-
-    applyApiSecurityHeaders(mockRes, 'no-store');
+    const { res, headers } = createMockResponse();
+    applyApiSecurityHeaders(res, 'no-store');
     expect(headers['X-Content-Type-Options']).toBe('nosniff');
     expect(headers['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['Permissions-Policy']).toContain('geolocation=(self)');
     expect(headers['Cache-Control']).toBe('no-store');
+  });
+
+  it('enforces method, origin, payload, and rate limit guards via createGuardedApiHandler', async () => {
+    const inner = vi.fn((_req: ApiRequest, res: ApiResponse) => {
+      res.status(200).json({ ok: true });
+    });
+    const guarded = createGuardedApiHandler(
+      { method: 'POST', routeKey: 'test-route', maxRequests: 1 },
+      inner,
+    );
+
+    const wrongMethod = createMockResponse();
+    await guarded({ method: 'GET', headers: {} }, wrongMethod.res);
+    expect(wrongMethod.statusCode()).toBe(405);
+
+    const crossOrigin = createMockResponse();
+    await guarded(
+      {
+        method: 'POST',
+        headers: {
+          host: 'vayumitra.vercel.app',
+          origin: 'https://evil.example',
+          'content-type': 'application/json',
+        },
+        body: {},
+      },
+      crossOrigin.res,
+    );
+    expect(crossOrigin.statusCode()).toBe(403);
+
+    const noContentType = createMockResponse();
+    await guarded(
+      {
+        method: 'POST',
+        headers: { host: 'vayumitra.vercel.app' },
+        body: {},
+      },
+      noContentType.res,
+    );
+    expect(noContentType.statusCode()).toBe(415);
+
+    const validReq: ApiRequest = {
+      method: 'POST',
+      headers: {
+        host: 'vayumitra.vercel.app',
+        origin: 'https://vayumitra.vercel.app',
+        'content-type': 'application/json',
+      },
+      socket: { remoteAddress: '203.0.113.50' },
+      body: { hello: 'world' },
+    };
+
+    const first = createMockResponse();
+    await guarded(validReq, first.res);
+    expect(first.statusCode()).toBe(200);
+    expect(inner).toHaveBeenCalledTimes(1);
+
+    const second = createMockResponse();
+    await guarded(validReq, second.res);
+    expect(second.statusCode()).toBe(429);
+    expect(second.headers['Retry-After']).toBeDefined();
   });
 });

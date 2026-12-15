@@ -11,7 +11,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov', 'html'],
       reportsDirectory: './coverage',
-      include: ['src/**/*.{ts,tsx}', 'api/_lib/**/*.ts'],
+      include: [
+        'shared/**/*.ts',
+        'src/**/*.{ts,tsx}',
+        'api/*.ts',
+        'api/_lib/**/*.ts',
+        'server.ts',
+      ],
       exclude: [
         '**/*.test.{ts,tsx}',
         'src/main.tsx',

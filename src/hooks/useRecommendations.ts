@@ -13,6 +13,15 @@ import {
 import { buildRecommendationCacheKey } from '../utils/formatters';
 
 const MIN_FOLLOWUP_LENGTH = 3;
+let messageSequence = 0;
+
+function createMessageId(prefix: 'u' | 'a'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  messageSequence += 1;
+  return `${prefix}-${Date.now()}-${messageSequence}`;
+}
 
 export interface UseRecommendationsResult {
   guidance: AirQualityGuidance | null;
@@ -94,6 +103,7 @@ export function useRecommendations(
   aqiData: AirQualityData | null,
   aqiLoading: boolean,
   profile: UserProfile,
+  minQuestionLengthError = `Please enter at least ${MIN_FOLLOWUP_LENGTH} characters for your question.`,
 ): UseRecommendationsResult {
   const contextKey = useMemo(
     () => buildActiveContextKey(selectedCityId, aqiData, profile),
@@ -227,7 +237,7 @@ export function useRecommendations(
           cityId: selectedCityId,
           messages: prev.cityId === selectedCityId ? prev.messages : [],
           asking: false,
-          askError: `Please enter at least ${MIN_FOLLOWUP_LENGTH} characters for your question.`,
+          askError: minQuestionLengthError,
         }));
         return;
       }
@@ -239,7 +249,7 @@ export function useRecommendations(
       askControllerRef.current = controller;
 
       const userMsg: FollowUpMessage = {
-        id: `u-${Date.now()}`,
+        id: createMessageId('u'),
         role: 'user',
         text: trimmed,
         timestampIso: new Date().toISOString(),
@@ -259,7 +269,7 @@ export function useRecommendations(
 
         if (!controller.signal.aborted) {
           const assistantMsg: FollowUpMessage = {
-            id: `a-${Date.now()}`,
+            id: createMessageId('a'),
             role: 'assistant',
             text: answer,
             timestampIso: new Date().toISOString(),
@@ -290,7 +300,7 @@ export function useRecommendations(
         }));
       }
     },
-    [aqiData, aqiLoading, profile, selectedCityId],
+    [aqiData, aqiLoading, minQuestionLengthError, profile, selectedCityId],
   );
 
   const clearConversation = useCallback((): void => {

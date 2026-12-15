@@ -162,7 +162,9 @@ export function buildServerGuidancePrompt(ctx: ValidatedAiContext): string {
     `- CO: ${formatMetric(ctx.readings.co, true)} mg/m³`,
     `- O₃: ${formatMetric(ctx.readings.o3)} µg/m³`,
     `- Measured At: ${ctx.measurementTimeIst} (Source: ${ctx.source})`,
-    ctx.hourlySummary ? `- Next 12-Hour NAQI Trajectory (IST): ${ctx.hourlySummary}` : '',
+    ctx.hourlySummary
+      ? `- Next 12-Hour NAQI Trajectory (IST): ${ctx.hourlySummary}`
+      : null,
     '',
     'HOUSEHOLD PROFILE:',
     `- Persona: ${PERSONA_DESCRIPTIONS[ctx.profile.persona]}`,
@@ -177,7 +179,7 @@ export function buildServerGuidancePrompt(ctx: ValidatedAiContext): string {
     '4. Community / RWA Smog Bulletin: Provide a ready-to-share noticeboard summary with today’s safest outdoor window and 3 concrete neighborhood emission-reduction actions.',
     `5. Language: ${languageDirective}`,
   ]
-    .filter((line) => line !== undefined)
+    .filter((line): line is string => line !== null)
     .join('\n');
 }
 
@@ -198,11 +200,13 @@ export function buildServerFollowUpPrompt(
     `City: ${ctx.cityName}, ${ctx.cityState} | Live NAQI: ${ctx.aqi} (${ctx.category}) | Dominant: ${ctx.dominantLabel}`,
     `Pollutants: PM2.5 ${formatMetric(ctx.readings.pm25)} µg/m³, PM10 ${formatMetric(ctx.readings.pm10)} µg/m³, NO₂ ${formatMetric(ctx.readings.no2)} µg/m³, CO ${formatMetric(ctx.readings.co, true)} mg/m³, O₃ ${formatMetric(ctx.readings.o3)} µg/m³`,
     `Measured: ${ctx.measurementTimeIst}`,
-    ctx.hourlySummary ? `Hourly Trajectory (IST): ${ctx.hourlySummary}` : '',
+    ctx.hourlySummary ? `Hourly Trajectory (IST): ${ctx.hourlySummary}` : null,
     `Household: ${PERSONA_DESCRIPTIONS[ctx.profile.persona]} | Commute: ${COMMUTE_DESCRIPTIONS[ctx.profile.commuteMode]} | Air Purifier: ${ctx.profile.hasAirPurifier ? 'Yes' : 'No'}`,
     '',
     '<user_question>',
     sanitizedQuestion,
     '</user_question>',
-  ].join('\n');
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
 }

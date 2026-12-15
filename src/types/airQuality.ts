@@ -2,23 +2,25 @@
  * Strict TypeScript domain models for VayuMitra Urban Air Quality Assistant.
  */
 
+import type {
+  SharedCommute,
+  SharedLanguage,
+  SharedNaqiCategory,
+  SharedPersona,
+  SharedRoutine,
+} from '../../shared/primitives';
+
 export type PollutantKey = 'pm25' | 'pm10' | 'no2' | 'co' | 'o3';
 
-export type NaqiCategory =
-  'Good' | 'Satisfactory' | 'Moderate' | 'Poor' | 'Very Poor' | 'Severe';
+export type NaqiCategory = SharedNaqiCategory;
 
-export type LanguageCode = 'en' | 'hi';
+export type LanguageCode = SharedLanguage;
 
-export type HouseholdPersona =
-  | 'parents_young_children'
-  | 'senior_citizens'
-  | 'working_commuter'
-  | 'student_athlete'
-  | 'rwa_coordinator';
+export type HouseholdPersona = SharedPersona;
 
-export type CommuteMode = 'car' | 'two_wheeler' | 'metro_transit' | 'walk_cycle';
+export type CommuteMode = SharedCommute;
 
-export type RoutineFocus = 'morning' | 'afternoon' | 'evening';
+export type RoutineFocus = SharedRoutine;
 
 export type RiskLevel = 'safe' | 'caution' | 'high_risk';
 

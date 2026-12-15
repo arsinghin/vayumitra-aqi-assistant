@@ -1,15 +1,175 @@
 @import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
+:root {
+  --surface-canvas: #f6f4ef;
+  --surface-card: #fcfbf8;
+  --surface-subtle: #efece5;
+  --surface-selected: #efeae1;
+  --border-subtle: #e5e0d6;
+  --border-strong: #d4cdc1;
+  --border-selected: #c8beb0;
+  --ink-primary: #24211e;
+  --ink-secondary: #57514a;
+  --ink-muted: #756e65;
+  --action-bg: #2d2926;
+  --action-hover: #1e1b18;
+  --action-ink: #faf8f5;
+  --action-disabled-bg: #ded9cf;
+  --action-disabled-ink: #7a736a;
+  --accent-ink: #6e5a46;
+  --accent-border: #8b745d;
+  --selection-bg: #e7dfd1;
+  --selection-ink: #24211e;
+
+  --naqi-good-ink: #3d5e47;
+  --naqi-good-tint: #eef3ee;
+  --naqi-good-border: #c7d6c9;
+  --naqi-good-bar: #5e8068;
+
+  --naqi-satisfactory-ink: #4f5d32;
+  --naqi-satisfactory-tint: #f2f4eb;
+  --naqi-satisfactory-border: #d2d8be;
+  --naqi-satisfactory-bar: #7a8a52;
+
+  --naqi-moderate-ink: #7a561e;
+  --naqi-moderate-tint: #f7f1e4;
+  --naqi-moderate-border: #e0cfaf;
+  --naqi-moderate-bar: #b3833a;
+
+  --naqi-poor-ink: #8c4a27;
+  --naqi-poor-tint: #f7ece5;
+  --naqi-poor-border: #e3c4b3;
+  --naqi-poor-bar: #bf6e43;
+
+  --naqi-verypoor-ink: #8a3631;
+  --naqi-verypoor-tint: #f6e9e8;
+  --naqi-verypoor-border: #e0bcba;
+  --naqi-verypoor-bar: #b8544e;
+
+  --naqi-severe-ink: #702832;
+  --naqi-severe-tint: #f3e6e8;
+  --naqi-severe-border: #d7b4ba;
+  --naqi-severe-bar: #963f4b;
+}
+
+html.dark {
+  --surface-canvas: #1b1a18;
+  --surface-card: #24221f;
+  --surface-subtle: #2e2b27;
+  --surface-selected: #2d2924;
+  --border-subtle: #35312c;
+  --border-strong: #47413b;
+  --border-selected: #4a4239;
+  --ink-primary: #eae5dc;
+  --ink-secondary: #c0b8ad;
+  --ink-muted: #9a9186;
+  --action-bg: #ded7cc;
+  --action-hover: #ece6dc;
+  --action-ink: #1c1a18;
+  --action-disabled-bg: #322f2b;
+  --action-disabled-ink: #80786e;
+  --accent-ink: #c8b49a;
+  --accent-border: #a99378;
+  --selection-bg: #3f3830;
+  --selection-ink: #eae5dc;
+
+  --naqi-good-ink: #a6c4ae;
+  --naqi-good-tint: #232b25;
+  --naqi-good-border: #3a4b3e;
+  --naqi-good-bar: #7a9e84;
+
+  --naqi-satisfactory-ink: #bcc699;
+  --naqi-satisfactory-tint: #272b21;
+  --naqi-satisfactory-border: #444b36;
+  --naqi-satisfactory-bar: #95a46c;
+
+  --naqi-moderate-ink: #dfc086;
+  --naqi-moderate-tint: #2e281f;
+  --naqi-moderate-border: #544732;
+  --naqi-moderate-bar: #c49b54;
+
+  --naqi-poor-ink: #e2a886;
+  --naqi-poor-tint: #30241f;
+  --naqi-poor-border: #5a3f32;
+  --naqi-poor-bar: #cc845c;
+
+  --naqi-verypoor-ink: #e29e99;
+  --naqi-verypoor-tint: #312222;
+  --naqi-verypoor-border: #5b3b3a;
+  --naqi-verypoor-bar: #c46e68;
+
+  --naqi-severe-ink: #dca0a8;
+  --naqi-severe-tint: #302124;
+  --naqi-severe-border: #593940;
+  --naqi-severe-bar: #b5606c;
+}
+
+@theme inline {
   --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
   --font-sans: 'DM Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--surface-canvas);
+  --color-card: var(--surface-card);
+  --color-subtle: var(--surface-subtle);
+  --color-selected: var(--surface-selected);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-line-selected: var(--border-selected);
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-action: var(--action-bg);
+  --color-action-hover: var(--action-hover);
+  --color-action-ink: var(--action-ink);
+  --color-action-disabled: var(--action-disabled-bg);
+  --color-action-disabled-ink: var(--action-disabled-ink);
+  --color-accent: var(--accent-ink);
+  --color-accent-border: var(--accent-border);
+  --color-selection: var(--selection-bg);
+  --color-selection-ink: var(--selection-ink);
+
+  --color-naqi-good-ink: var(--naqi-good-ink);
+  --color-naqi-good-tint: var(--naqi-good-tint);
+  --color-naqi-good-border: var(--naqi-good-border);
+  --color-naqi-good-bar: var(--naqi-good-bar);
+
+  --color-naqi-satisfactory-ink: var(--naqi-satisfactory-ink);
+  --color-naqi-satisfactory-tint: var(--naqi-satisfactory-tint);
+  --color-naqi-satisfactory-border: var(--naqi-satisfactory-border);
+  --color-naqi-satisfactory-bar: var(--naqi-satisfactory-bar);
+
+  --color-naqi-moderate-ink: var(--naqi-moderate-ink);
+  --color-naqi-moderate-tint: var(--naqi-moderate-tint);
+  --color-naqi-moderate-border: var(--naqi-moderate-border);
+  --color-naqi-moderate-bar: var(--naqi-moderate-bar);
+
+  --color-naqi-poor-ink: var(--naqi-poor-ink);
+  --color-naqi-poor-tint: var(--naqi-poor-tint);
+  --color-naqi-poor-border: var(--naqi-poor-border);
+  --color-naqi-poor-bar: var(--naqi-poor-bar);
+
+  --color-naqi-verypoor-ink: var(--naqi-verypoor-ink);
+  --color-naqi-verypoor-tint: var(--naqi-verypoor-tint);
+  --color-naqi-verypoor-border: var(--naqi-verypoor-border);
+  --color-naqi-verypoor-bar: var(--naqi-verypoor-bar);
+
+  --color-naqi-severe-ink: var(--naqi-severe-ink);
+  --color-naqi-severe-tint: var(--naqi-severe-tint);
+  --color-naqi-severe-border: var(--naqi-severe-border);
+  --color-naqi-severe-bar: var(--naqi-severe-bar);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   h1,
@@ -21,7 +181,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #0f766e;
+    outline: 2px solid var(--accent-ink);
     outline-offset: 2px;
   }
 
